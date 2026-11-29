@@ -437,7 +437,8 @@ paths:
       description: >-
         A **partial** update: an absent field is left alone, and a present collection replaces the whole collection.
         `categoryIds`, `ingredientGroups` and `steps` may not be supplied empty (400); `tagIds` and `coverPictures` may.
-        To remove the introduction, send `{"introduction": {"text": ""}}`.
+        To remove the introduction, send `{"introduction": {"text": ""}}`; to remove the yield, send
+        `{"recipeYield": {}}`.
 
 
         Only the author or an admin may edit: that depends on a database row, so it is decided by the service rather
@@ -2026,6 +2027,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RecipePictureRequest'
+    RecipeYieldRequest:
+      type: object
+      description: >-
+        How much the recipe makes: a number and a word, such as 12 `biscuits`. The whole object is replaced. Without
+        `quantity` and `label` (`{}`) it means no yield: nothing is stored on a create, and the stored one is removed on
+        an update. A `label` without a `quantity` is a 400.
+      properties:
+        quantity:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 999
+          description: A whole number; a fraction is a 400.
+        label:
+          type: string
+          maxLength: 30
+          description: >-
+            Free text, trimmed before it is measured and stored. Absent or blank beside a `quantity`, it is stored as
+            `personnes`.
     CreateRecipeRequest:
       type: object
       required: [title, categoryIds, ingredientGroups, steps]
@@ -2037,6 +2057,8 @@ components:
           $ref: '#/components/schemas/RecipeIntroductionRequest'
         recommendations:
           type: string
+        recipeYield:
+          $ref: '#/components/schemas/RecipeYieldRequest'
         categoryIds:
           type: array
           description: At least one.
@@ -2071,6 +2093,8 @@ components:
           $ref: '#/components/schemas/RecipeIntroductionRequest'
         recommendations:
           type: string
+        recipeYield:
+          $ref: '#/components/schemas/RecipeYieldRequest'
         categoryIds:
           type: array
           items:
@@ -2105,6 +2129,16 @@ components:
           type: string
         text:
           type: string
+    RecipeYieldResponse:
+      type: object
+      required: [quantity, label]
+      properties:
+        quantity:
+          type: integer
+          format: int32
+        label:
+          type: string
+          description: Never blank.
     RecipePictureResponse:
       type: object
       properties:
@@ -2157,6 +2191,12 @@ components:
         recommendations:
           type: string
           nullable: true
+        recipeYield:
+          type: object
+          nullable: true
+          description: How much the recipe makes; `null` when its author did not say.
+          allOf:
+            - $ref: '#/components/schemas/RecipeYieldResponse'
         author:
           $ref: '#/components/schemas/RecipeAuthorResponse'
         categories:

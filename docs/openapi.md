@@ -137,8 +137,9 @@ is still built on it and uses it only to write the OpenAPI document. No code of 
    `@Schema(requiredMode = Schema.RequiredMode.REQUIRED)` (`OpenApiContractTest` compares the two). Without it every
    property is optional, and so is every field of the types a client generates. A field that is always sent but can be
    `null` is both `required` and `nullable: true`, and the server sends the key with a `null`, never leaves it out. Only
-   `RecipeListResponse` does this so far; the other responses are left as they were until someone generates a client
-   from them.
+   `RecipeListResponse` and `RecipeYieldResponse` do this so far; the other responses are left as they were until
+   someone generates a client from them. A nullable object is written `type: object`, `nullable: true` and an `allOf`
+   holding the `$ref` (`RecipeResponse.recipeYield`): in OpenAPI 3.0 the siblings of a bare `$ref` are ignored.
 3. **Build** (`./mvnw compile`). The `*Api` interface is regenerated; the controller that does not yet implement the new
    method no longer compiles.
 4. **Implement the generated method** in the controller (`@Override`, no routing annotations: they come from the

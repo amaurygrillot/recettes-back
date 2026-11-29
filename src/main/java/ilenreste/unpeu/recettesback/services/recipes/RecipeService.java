@@ -8,6 +8,7 @@ import ilenreste.unpeu.recettesback.entities.recipes.RecipeIngredientGroupEntity
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeIntroductionEntity;
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeStepEntity;
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeStepPictureEntity;
+import ilenreste.unpeu.recettesback.entities.recipes.RecipeYield;
 import ilenreste.unpeu.recettesback.entities.reference.CategoryEntity;
 import ilenreste.unpeu.recettesback.entities.reference.IngredientEntity;
 import ilenreste.unpeu.recettesback.entities.reference.TagEntity;
@@ -22,6 +23,7 @@ import ilenreste.unpeu.recettesback.models.recipes.requests.RecipeIntroductionRe
 import ilenreste.unpeu.recettesback.models.recipes.requests.RecipePictureRequest;
 import ilenreste.unpeu.recettesback.models.recipes.requests.RecipeSearchRequest;
 import ilenreste.unpeu.recettesback.models.recipes.requests.RecipeStepRequest;
+import ilenreste.unpeu.recettesback.models.recipes.requests.RecipeYieldRequest;
 import ilenreste.unpeu.recettesback.models.recipes.requests.UpdateRecipeRequest;
 import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeResponse;
 import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeSummaryResponse;
@@ -203,6 +205,7 @@ public class RecipeService {
         recipe.setTitle(request.title().trim());
         recipe.setRecommendations(request.recommendations());
         replaceIntroduction(recipe, request.introduction());
+        replaceYield(recipe, request.recipeYield());
 
         recipe.getCategories().addAll(resolveCategories(request.categoryIds()));
         recipe.getTags().addAll(resolveTags(request.tagIds()));
@@ -228,6 +231,7 @@ public class RecipeService {
         request.title().ifPresent(title -> recipe.setTitle(title.trim()));
         request.introduction().ifPresent(introduction -> replaceIntroduction(recipe, introduction));
         request.recommendations().ifPresent(recipe::setRecommendations);
+        request.recipeYield().ifPresent(recipeYield -> replaceYield(recipe, recipeYield));
         request.categoryIds().ifPresent(ids -> replaceAll(recipe.getCategories(), resolveCategories(ids)));
         request.tagIds().ifPresent(ids -> replaceAll(recipe.getTags(), resolveTags(ids)));
         request.coverPictures().ifPresent(pictures -> replaceCoverPictures(recipe, pictures));
@@ -475,6 +479,29 @@ public class RecipeService {
         // recipe_introductions.recipe_id - which is unique, being the owning side of a @OneToOne -
         // and therefore none of the flush ordering that clearForReplacement exists to handle.
         introduction.setText(request.text());
+    }
+
+    /**
+     * Sets, replaces or removes the yield. A request without a quantity removes it — a label cannot arrive alone, see
+     * {@link RecipeYieldRequest} — and a quantity without a label counts {@value RecipeYieldRequest#DEFAULT_LABEL}.
+     */
+    private void replaceYield(RecipeEntity recipe, RecipeYieldRequest request) {
+        if (request == null || request.quantity() == null) {
+            if (recipe.getRecipeYield() != null) {
+                log.debug("Removing the yield of recipe {}", recipe.getId());
+            }
+            recipe.setRecipeYield(null);
+            return;
+        }
+        String label = request.label();
+        if (label == null) {
+            log.debug("No yield label given, using \"{}\"", RecipeYieldRequest.DEFAULT_LABEL);
+            label = RecipeYieldRequest.DEFAULT_LABEL;
+        }
+        // The id is still null on a create: the recipe is saved after its parts are set.
+        log.debug("Setting the yield of recipe {} to a quantity of {}",
+                Objects.toString(recipe.getId(), "(new)"), request.quantity());
+        recipe.setRecipeYield(new RecipeYield(request.quantity(), label));
     }
 
     /**

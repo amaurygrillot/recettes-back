@@ -25,6 +25,9 @@ import java.util.List;
  *                         — or send it with blank text, which means the same
  *                         thing here — for a recipe that opens straight into its
  *                         ingredients
+ * @param recipeYield      optional: how much the recipe makes. Omit it, or send
+ *                         {@code {}}, for a recipe that does not say — see
+ *                         {@link RecipeYieldRequest}
  * @param categoryIds      at least one, so every recipe is classified and
  *                         therefore browsable. A recipe that is honestly both a
  *                         dessert and a goûter carries both.
@@ -62,6 +65,10 @@ public record CreateRecipeRequest(
 
         @JsonProperty(required = false)
         String recommendations,
+
+        @Valid
+        @JsonProperty(required = false)
+        RecipeYieldRequest recipeYield,
 
         @NotEmpty
         List<@NotBlank String> categoryIds,

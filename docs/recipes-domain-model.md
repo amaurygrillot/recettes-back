@@ -86,12 +86,19 @@ the race also maps to 409, see [api-error-handling.md](api-error-handling.md).
 | `id`              | UUID (String)       | `GenerationType.UUID`, matching every existing entity |
 | `title`           | varchar, not null   | not unique — see below                                |
 | `recommendations` | text, nullable      | free text shown beside the recipe, outside the steps  |
+| `yield_quantity`  | integer, nullable   | how much the recipe makes, 1 to 999                   |
+| `yield_label`     | varchar(30), null   | the word counted; null exactly when the number is     |
 | `author_id`       | FK → `users`        | not null, **immutable after creation**                |
 | `created_at`      | timestamp, not null | set by JPA auditing                                   |
 | `updated_at`      | timestamp, not null | set by JPA auditing                                   |
 | `updated_by_id`   | FK → `users`, null  | set by JPA auditing; null until the first update      |
 
 Categories are **not** a column here — see the next section.
+
+**The yield is two columns and one value.** `RecipeYield` is an `@Embeddable`, so a recipe has a number and a word or
+neither, and « neither » is a null object rather than an object of nulls. It is a field of the recipe, not a section with
+an id of its own: nothing addresses it separately. What it is for, how a client writes and removes it, and its limits are
+in [recipe-quantity-scaling.md](recipe-quantity-scaling.md#what-the-api-stores).
 
 **`author_id` is both the author and the creating user.** You clarified these are the same person, so there is no
 separate `created_by` column — a second FK holding the same value forever is a bug waiting to happen (the two drift,
@@ -1014,8 +1021,9 @@ set or a size. `assertThat(response.steps()).extracting(Step::instruction).conta
    categories. Kept as two tables — flagged so the eventual convergence stays recognisable.
    **Resolved by the PR review:** categories gained a hierarchy, tags did not, so the two are no longer structurally
    identical and the convergence is off the table. See [category-hierarchy.md](category-hierarchy.md).
-7. No `servings` / prep-time / cook-time fields — still out. `servings` in particular is what would make the numeric
-   quantities scalable, and it remains the most obvious next addition.
+7. No prep-time / cook-time fields — still out. `servings`, listed here with them as the most obvious next addition, now
+   exists as the recipe's **yield**, a number and a word rather than a number of people. It is what makes the numeric
+   quantities scalable; the scaling itself is the front end's: [recipe-quantity-scaling.md](recipe-quantity-scaling.md).
 
 ## Still open after implementation
 

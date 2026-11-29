@@ -58,7 +58,7 @@ and any other member's list is "not found".
 ## Schema gotcha: optional fields
 
 The tool input schema is generated from the request records, and the generator treats **every record component as
-required** unless it carries `@JsonProperty(required = false)`. Without that, `update_recipe` would demand all eight
+required** unless it carries `@JsonProperty(required = false)`. Without that, `update_recipe` would demand all nine
 fields — a client could not change just a title — and `create_recipe` would demand `tagIds`, `introduction`, etc. So an
 optional field on a request record that tools use needs the annotation too (it is a no-op for REST). The annotation does
 not replace `@NotBlank`/`@NotEmpty`: those still enforce, and the schema's `required` list covers only the fields

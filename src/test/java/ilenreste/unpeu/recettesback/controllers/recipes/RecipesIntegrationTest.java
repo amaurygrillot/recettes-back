@@ -12,6 +12,8 @@ import ilenreste.unpeu.recettesback.support.TestAccount;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
@@ -859,6 +861,160 @@ class RecipesIntegrationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).contains("\"totalElements\":0");
+    }
+
+    @Test
+    void carriesTheYieldThroughCreateAndRead_withItsLabelStripped() {
+        ResponseEntity<String> created = post("/recipes",
+                recipeJsonYielding("{\"quantity\": 12, \"label\": \"  biscuits  \"}"), authorToken,
+                HttpStatus.CREATED);
+        String id = idOf(created);
+        createdRecipeIds.add(id);
+
+        assertYield(created.getBody(), 12, "biscuits");
+        assertYield(readRecipe(id), 12, "biscuits");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"quantity\": 4}",
+            "{\"quantity\": 4, \"label\": null}",
+            "{\"quantity\": 4, \"label\": \"\"}",
+            "{\"quantity\": 4, \"label\": \"   \"}"
+    })
+    void countsPersonnesForAQuantityWithoutALabel_onCreateAndOnUpdate(String recipeYield) {
+        String created = createRecipe(recipeJsonYielding(recipeYield), authorToken);
+        assertYield(readRecipe(created), 4, "personnes");
+
+        String updated = createRecipe(recipeJsonYielding("{\"quantity\": 12, \"label\": \"biscuits\"}"),
+                authorToken);
+        assertThat(putYield(updated, recipeYield).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertYield(readRecipe(updated), 4, "personnes");
+    }
+
+    /** The key is always there, with a null: what the front reads to offer the ratio alone. */
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "{}", "{\"label\": \"\"}", "{\"quantity\": null, \"label\": null}"})
+    void storesNoYieldForANullOrEmptyOne(String recipeYield) {
+        assertNoYield(readRecipe(createRecipe(recipeJsonYielding(recipeYield), authorToken)));
+    }
+
+    @Test
+    void answersANullYieldWhenTheBodyDoesNotMentionIt() {
+        assertNoYield(readRecipe(createRecipe(minimalRecipeJson(unique("Tarte")), authorToken)));
+    }
+
+    @Test
+    void keepsReplacesAndRemovesTheYieldOnUpdate() {
+        String id = createRecipe(recipeJsonYielding("{\"quantity\": 12, \"label\": \"biscuits\"}"), authorToken);
+
+        // Absent, or an explicit null - Jackson cannot tell them apart - leaves it alone.
+        put("/recipes/" + id, "{\"title\": \"Sables\"}", authorToken);
+        assertYield(readRecipe(id), 12, "biscuits");
+        put("/recipes/" + id, "{\"recipeYield\": null}", authorToken);
+        assertYield(readRecipe(id), 12, "biscuits");
+
+        ResponseEntity<String> replaced = putYield(id, "{\"quantity\": 6, \"label\": \"parts\"}");
+        assertThat(replaced.getStatusCode()).as(replaced.getBody()).isEqualTo(HttpStatus.OK);
+        assertYield(replaced.getBody(), 6, "parts");
+        assertYield(readRecipe(id), 6, "parts");
+
+        ResponseEntity<String> removed = putYield(id, "{}");
+        assertThat(removed.getStatusCode()).as(removed.getBody()).isEqualTo(HttpStatus.OK);
+        assertNoYield(removed.getBody());
+        assertNoYield(readRecipe(id));
+
+        // And it can be given back.
+        putYield(id, "{\"quantity\": 2}");
+        assertYield(readRecipe(id), 2, "personnes");
+    }
+
+    @Test
+    void acceptsTheBoundsOfAYield() {
+        String longestLabel = "b".repeat(30);
+        String smallest = createRecipe(recipeJsonYielding("{\"quantity\": 1}"), authorToken);
+        String largest = createRecipe(
+                recipeJsonYielding("{\"quantity\": 999, \"label\": \"%s\"}".formatted(longestLabel)),
+                authorToken);
+
+        assertYield(readRecipe(smallest), 1, "personnes");
+        assertYield(readRecipe(largest), 999, longestLabel);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"label\": \"biscuits\"}",
+            "{\"quantity\": 0}",
+            "{\"quantity\": 1000}",
+            "{\"quantity\": -1}",
+            "{\"quantity\": 12.5}",
+            "{\"quantity\": \"douze\"}",
+            "{\"quantity\": 4, \"label\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}",
+            "12"
+    })
+    void rejectsAnUnusableYield_onCreateAndOnUpdate_changingNothing(String recipeYield) {
+        ResponseEntity<String> created = restTemplate.postForEntity("/recipes",
+                body(recipeJsonYielding(recipeYield), authorToken), String.class);
+        if (created.getStatusCode() == HttpStatus.CREATED) {
+            // Wrongly accepted: still tracked, or the clean-up fails on it and leaves rows in the database.
+            createdRecipeIds.add(idOf(created));
+        }
+        assertThat(created.getStatusCode()).as(created.getBody()).isEqualTo(HttpStatus.BAD_REQUEST);
+
+        String id = createRecipe(recipeJsonYielding("{\"quantity\": 12, \"label\": \"biscuits\"}"), authorToken);
+        ResponseEntity<String> response = putYield(id, recipeYield);
+
+        assertThat(response.getStatusCode()).as(response.getBody()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertYield(readRecipe(id), 12, "biscuits");
+    }
+
+    @Test
+    void leavesTheYieldOutOfTheListingRows() {
+        String title = unique("Sables");
+        createRecipe(recipeJson(title, "{\"quantity\": 12, \"label\": \"biscuits\"}"), authorToken);
+
+        JsonNode row = JSON.readTree(restTemplate.getForObject("/recipes?title=" + title, String.class))
+                .path("content").path(0);
+
+        assertThat(row.path("title").asString()).isEqualTo(title);
+        assertThat(row.has("recipeYield")).isFalse();
+    }
+
+    private String recipeJsonYielding(String recipeYield) {
+        return recipeJson(unique("Tarte"), recipeYield);
+    }
+
+    /** The smallest body that creates a recipe, with {@code recipeYield} written as given. */
+    private String recipeJson(String title, String recipeYield) {
+        return """
+                {
+                  "title": "%s",
+                  "recipeYield": %s,
+                  "categoryIds": ["%s"],
+                  "ingredientGroups": [{"ingredients": [{"ingredientId": "%s"}]}],
+                  "steps": [{"instruction": "Melanger"}]
+                }
+                """.formatted(title, recipeYield, categoryId, ingredientId);
+    }
+
+    private ResponseEntity<String> putYield(String recipeId, String recipeYield) {
+        return put("/recipes/" + recipeId, "{\"recipeYield\": %s}".formatted(recipeYield), authorToken);
+    }
+
+    private String readRecipe(String id) {
+        return restTemplate.getForObject("/recipes/" + id, String.class);
+    }
+
+    private static void assertYield(String recipe, int quantity, String label) {
+        JsonNode recipeYield = JSON.readTree(recipe).path("recipeYield");
+        assertThat(recipeYield.path("quantity").asInt()).as(recipe).isEqualTo(quantity);
+        assertThat(recipeYield.path("label").asString()).as(recipe).isEqualTo(label);
+    }
+
+    private static void assertNoYield(String recipe) {
+        JsonNode body = JSON.readTree(recipe);
+        assertThat(body.has("recipeYield")).as(recipe).isTrue();
+        assertThat(body.path("recipeYield").isNull()).as(recipe).isTrue();
     }
 
     @Test
