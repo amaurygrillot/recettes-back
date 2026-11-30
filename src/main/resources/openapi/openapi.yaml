@@ -2032,20 +2032,21 @@ components:
       description: >-
         How much the recipe makes: a number and a word, such as 12 `biscuits`. The whole object is replaced. Without
         `quantity` and `label` (`{}`) it means no yield: nothing is stored on a create, and the stored one is removed on
-        an update. A `label` without a `quantity` is a 400.
+        an update. A `label` without a `quantity` is a 400, and so is any other key.
+      additionalProperties: false
       properties:
         quantity:
           type: integer
           format: int32
           minimum: 1
           maximum: 999
-          description: A whole number; a fraction is a 400.
+          description: 'A JSON integer: `12.5`, `12.0` and `"12"` are a 400.'
         label:
           type: string
           maxLength: 30
           description: >-
-            Free text, trimmed before it is measured and stored. Absent or blank beside a `quantity`, it is stored as
-            `personnes`.
+            Free text, trimmed before it is measured and stored. The length counts UTF-16 units, so most emoji count for
+            two or more. Absent or blank beside a `quantity`, it is stored as `personnes`.
     CreateRecipeRequest:
       type: object
       required: [title, categoryIds, ingredientGroups, steps]
@@ -2181,6 +2182,7 @@ components:
             $ref: '#/components/schemas/RecipePictureResponse'
     RecipeResponse:
       type: object
+      required: [recipeYield]
       properties:
         id:
           type: string

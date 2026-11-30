@@ -8,7 +8,11 @@ import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRe
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.function.Predicate;
@@ -57,6 +61,29 @@ class OpenApiContractTest {
                 .isEqualTo(HttpStatus.OK);
         assertThat(restTemplate.getForEntity("/swagger-ui/index.html", String.class).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
+    }
+
+    /**
+     * {@code @Schema(nullable = true)} on an object-typed record component makes springdoc serve {@code type: null}
+     * beside the {@code $ref}. In OpenAPI 3.1 both apply, so no value satisfies the property, and the comparisons above,
+     * which read the reference first, cannot see it.
+     */
+    @Test
+    void noServedPropertyIsAReferenceThatMustAlsoBeNull() {
+        JsonNode schemas = JsonMapper.builder().build()
+                .readTree(restTemplate.getForObject("/v3/api-docs", String.class))
+                .at("/components/schemas");
+        List<String> impossible = new ArrayList<>();
+
+        schemas.properties().forEach(schema -> schema.getValue().path("properties").properties().forEach(property -> {
+            JsonNode declared = property.getValue();
+            if (declared.has("$ref") && declared.path("type").toString().contains("\"null\"")) {
+                impossible.add(schema.getKey() + "." + property.getKey());
+            }
+        }));
+
+        assertThat(schemas.isEmpty()).isFalse();
+        assertThat(impossible).isEmpty();
     }
 
     private void assertNoDrift(Predicate<String> scope) {

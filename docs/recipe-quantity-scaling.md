@@ -83,7 +83,8 @@ adds the two columns, so there is no SQL script to run, and every existing recip
 | a `quantity` with no `label`, or a blank one   | stored with `personnes`   | stored likewise   |
 | neither: `{}`, or only a blank `label`         | no yield                  | **removed**       |
 | a `label` without a `quantity`                 | 400                       | 400               |
-| `quantity` outside 1–999, or not whole         | 400                       | 400               |
+| `quantity` outside 1–999, or not an integer    | 400                       | 400               |
+| a key other than `quantity` and `label`        | 400                       | 400               |
 | `label` longer than 30 characters once trimmed | 400                       | 400               |
 
 - **The number and the word travel as one object**, replaced as a whole: `{"quantity": 4}` does not keep the previous
@@ -98,8 +99,14 @@ adds the two columns, so there is no SQL script to run, and every existing recip
   column.
 - **`personnes` is stored, not filled in on reading**: the response always carries a word the front end can show as it
   is.
-- **A fraction is a 400.** Jackson would otherwise truncate `12.5` to `12` and answer 201, storing a number nobody typed
-  (`WholeNumberDeserializer`, on this one property, because REST and MCP deserialize with different mappers).
+- **The quantity is a JSON integer**: `12.5`, `12.0` and `"12"` are a 400. Jackson would otherwise truncate `12.5` to
+  `12`, storing a number nobody typed, and read `""` as no quantity, removing the yield (`WholeNumberDeserializer`, on
+  this one property, because REST and MCP deserialize with different mappers). Over MCP, a string or a fraction is
+  already refused by the tool's schema.
+- **An unknown key is a 400**, here only: the rest of the API ignores one. Ignored, `{"quantite": 4}` would be an object
+  without a quantity, so it would remove the stored yield and answer 200.
+- The spaces removed around the word include non-breaking ones, which French typography produces. The limit counts
+  UTF-16 units, as `String.length` does in Java and JavaScript, so most emoji count for two or more.
 
 ## Open
 

@@ -2,6 +2,7 @@ package ilenreste.unpeu.recettesback.models.recipes.responses;
 
 import ilenreste.unpeu.recettesback.models.reference.responses.CategoryResponse;
 import ilenreste.unpeu.recettesback.models.reference.responses.TagResponse;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.Instant;
 import java.util.List;
@@ -30,6 +31,7 @@ public record RecipeResponse(
         String title,
         RecipeIntroductionResponse introduction,
         String recommendations,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
         RecipeYieldResponse recipeYield,
         RecipeAuthorResponse author,
         List<CategoryResponse> categories,

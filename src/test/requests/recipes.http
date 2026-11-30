@@ -1027,6 +1027,36 @@ Content-Type: application/json
     });
 %}
 
+### Y13b. A misspelled key -> 400 Bad Request. Ignored, it would leave no quantity and remove the yield.
+PUT {{baseUrl}}/recipes/{{yieldRecipeId}}
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "recipeYield": {"quantite": 4}
+}
+
+> {%
+    client.test("Returns 400", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
+### Y13c. A blank string for a number -> 400 Bad Request, for the same reason. "12" is refused too.
+PUT {{baseUrl}}/recipes/{{yieldRecipeId}}
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "recipeYield": {"quantity": ""}
+}
+
+> {%
+    client.test("Returns 400", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
 ### Y14. An empty object removes the yield -> 200 OK, recipeYield is null
 PUT {{baseUrl}}/recipes/{{yieldRecipeId}}
 Authorization: Bearer {{authorToken}}

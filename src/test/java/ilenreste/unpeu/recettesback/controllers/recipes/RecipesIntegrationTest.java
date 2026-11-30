@@ -948,7 +948,15 @@ class RecipesIntegrationTest {
             "{\"quantity\": 1000}",
             "{\"quantity\": -1}",
             "{\"quantity\": 12.5}",
+            "{\"quantity\": 12.0}",
             "{\"quantity\": \"douze\"}",
+            "{\"quantity\": \"12\"}",
+            // Read leniently, each of these would be "no quantity", which removes the stored yield.
+            "{\"quantity\": \"\"}",
+            "{\"quantity\": \"null\"}",
+            "{\"quantite\": 4}",
+            "{\"qty\": 4, \"unit\": \"parts\"}",
+            "{\"quantity\": 4, \"labels\": \"parts\"}",
             "{\"quantity\": 4, \"label\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}",
             "12"
     })

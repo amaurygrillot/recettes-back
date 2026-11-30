@@ -46,9 +46,16 @@ class RecipeYieldRequestValidationTest {
         assertThat(new RecipeYieldRequest(12, "  \tpetits biscuits \n").label()).isEqualTo("petits biscuits");
     }
 
+    /** French typography and copy-paste leave non-breaking spaces, which {@code String.strip} keeps. */
+    @Test
+    void stripsNonBreakingSpacesAroundTheLabel_butNotInsideIt() {
+        assertThat(new RecipeYieldRequest(12, "\u00A0\u2007petits\u00A0biscuits\u202F ").label())
+                .isEqualTo("petits\u00A0biscuits");
+    }
+
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {"   ", "\t\n"})
+    @ValueSource(strings = {"   ", "\t\n", "\u00A0", "\u2007 \u202F"})
     void readsABlankLabelAsNoLabel(String label) {
         assertThat(new RecipeYieldRequest(4, label).label()).isNull();
     }

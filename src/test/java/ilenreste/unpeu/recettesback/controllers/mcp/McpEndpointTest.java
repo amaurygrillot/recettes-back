@@ -111,9 +111,14 @@ class McpEndpointTest {
     }
 
     @Test
-    void updateRecipeDoesNotRequireTheYield() {
-        assertThat(tool("update_recipe").at("/inputSchema/properties/changes/required").toString())
-                .doesNotContain("recipeYield");
+    void updateRecipeDoesNotRequireTheYield_andSaysHowToRemoveIt() {
+        JsonNode updateRecipe = tool("update_recipe");
+        JsonNode changes = updateRecipe.at("/inputSchema/properties/changes");
+
+        // Asserted to be there, so that the next line cannot pass by looking at nothing.
+        assertThat(changes.at("/properties/recipeYield").isMissingNode()).isFalse();
+        assertThat(changes.path("required").toString()).doesNotContain("recipeYield");
+        assertThat(updateRecipe.path("description").asString()).contains("recipeYield", "{}");
     }
 
     @Test
@@ -175,9 +180,15 @@ class McpEndpointTest {
             assertThat(callRaw("update_recipe", "{\"id\":\"" + recipeId
                     + "\",\"changes\":{\"recipeYield\":{\"label\":\"biscuits\"}}}", token))
                     .as("a label without a quantity").contains("\"isError\":true");
+            // 12.0 and not 2.5: JSON Schema calls it an integer, so it gets past the tool schema to the deserializer.
             assertThat(callRaw("update_recipe", "{\"id\":\"" + recipeId
-                    + "\",\"changes\":{\"recipeYield\":{\"quantity\":2.5}}}", token))
-                    .as("a fraction of a quantity").contains("\"isError\":true");
+                    + "\",\"changes\":{\"recipeYield\":{\"quantity\":12.0}}}", token))
+                    .as("a quantity written as a decimal").contains("\"isError\":true");
+            assertThat(callRaw("update_recipe", "{\"id\":\"" + recipeId
+                    + "\",\"changes\":{\"recipeYield\":{\"quantite\":4}}}", token))
+                    .as("a misspelled key").contains("\"isError\":true");
+            assertThat(call("get_recipe", "{\"id\":\"" + recipeId + "\"}", token).at("/recipeYield/quantity").asInt())
+                    .as("the refused updates changed nothing").isEqualTo(6);
             assertThat(call("update_recipe",
                     "{\"id\":\"" + recipeId + "\",\"changes\":{\"recipeYield\":{}}}", token)
                     .get("recipeYield").isNull()).isTrue();
