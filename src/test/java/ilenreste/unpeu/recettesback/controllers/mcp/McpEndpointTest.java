@@ -95,18 +95,30 @@ class McpEndpointTest {
         // RecipeIntroductionRequest.isBlank() looks like a bean getter. It is @JsonIgnore'd so the published
         // OpenAPI schema does not list a "blank" property; this pins that the MCP tool schema, built by a different
         // generator, never listed one either, so that annotation changes nothing for an MCP client.
-        JsonNode tools = json.readTree(post(LIST_TOOLS, account.bearerToken(restTemplate)).getBody())
-                .at("/result/tools");
-        JsonNode createRecipe = null;
-        for (JsonNode tool : tools) {
-            if ("create_recipe".equals(tool.get("name").asString())) {
-                createRecipe = tool;
-            }
-        }
-
-        assertThat(createRecipe).isNotNull();
-        assertThat(createRecipe.at("/inputSchema/properties/recipe/properties/introduction/properties")
+        assertThat(tool("create_recipe").at("/inputSchema/properties/recipe/properties/introduction/properties")
                 .propertyNames()).containsExactly("text");
+    }
+
+    /** The tool schema treats every record component as required unless it is annotated otherwise. */
+    @Test
+    void createRecipeRequiresNothingAboutTheYield() {
+        JsonNode recipe = tool("create_recipe").at("/inputSchema/properties/recipe");
+        JsonNode recipeYield = recipe.at("/properties/recipeYield");
+
+        assertThat(recipeYield.path("properties").propertyNames()).containsExactlyInAnyOrder("quantity", "label");
+        assertThat(recipe.path("required").toString()).contains("title").doesNotContain("recipeYield");
+        assertThat(recipeYield.path("required").toString()).doesNotContain("quantity", "label");
+    }
+
+    @Test
+    void updateRecipeDoesNotRequireTheYield_andSaysHowToRemoveIt() {
+        JsonNode updateRecipe = tool("update_recipe");
+        JsonNode changes = updateRecipe.at("/inputSchema/properties/changes");
+
+        // Asserted to be there, so that the next line cannot pass by looking at nothing.
+        assertThat(changes.at("/properties/recipeYield").isMissingNode()).isFalse();
+        assertThat(changes.path("required").toString()).doesNotContain("recipeYield");
+        assertThat(updateRecipe.path("description").asString()).contains("recipeYield", "{}");
     }
 
     @Test
@@ -154,7 +166,7 @@ class McpEndpointTest {
         String recipeId = null;
         try {
             recipeId = call("create_recipe", """
-                    {"recipe":{"title":"Mcp tarte","categoryIds":["%s"],
+                    {"recipe":{"title":"Mcp tarte","categoryIds":["%s"],"recipeYield":{"quantity":6},
                     "ingredientGroups":[{"ingredients":[{"ingredientId":"%s","quantity":2}]}],
                     "steps":[{"instruction":"Mix"}]}}""".formatted(categoryId, ingredientId), token)
                     .get("id").asString();
@@ -163,6 +175,23 @@ class McpEndpointTest {
                     .isEqualTo("Mcp tarte");
             assertThat(call("update_recipe", "{\"id\":\"" + recipeId + "\",\"changes\":{\"title\":\"Mcp tourte\"}}", token)
                     .get("title").asString()).isEqualTo("Mcp tourte");
+            assertThat(call("get_recipe", "{\"id\":\"" + recipeId + "\"}", token).at("/recipeYield/label").asString())
+                    .isEqualTo("personnes");
+            assertThat(callRaw("update_recipe", "{\"id\":\"" + recipeId
+                    + "\",\"changes\":{\"recipeYield\":{\"label\":\"biscuits\"}}}", token))
+                    .as("a label without a quantity").contains("\"isError\":true");
+            // 12.0 and not 2.5: JSON Schema calls it an integer, so it gets past the tool schema to the deserializer.
+            assertThat(callRaw("update_recipe", "{\"id\":\"" + recipeId
+                    + "\",\"changes\":{\"recipeYield\":{\"quantity\":12.0}}}", token))
+                    .as("a quantity written as a decimal").contains("\"isError\":true");
+            assertThat(callRaw("update_recipe", "{\"id\":\"" + recipeId
+                    + "\",\"changes\":{\"recipeYield\":{\"quantite\":4}}}", token))
+                    .as("a misspelled key").contains("\"isError\":true");
+            assertThat(call("get_recipe", "{\"id\":\"" + recipeId + "\"}", token).at("/recipeYield/quantity").asInt())
+                    .as("the refused updates changed nothing").isEqualTo(6);
+            assertThat(call("update_recipe",
+                    "{\"id\":\"" + recipeId + "\",\"changes\":{\"recipeYield\":{}}}", token)
+                    .get("recipeYield").isNull()).isTrue();
             assertThat(call("search_recipes", "{\"criteria\":{\"title\":\"Mcp tourte\"}}", token).toString())
                     .contains(recipeId);
             assertThat(call("search_ingredients", "{\"namePrefix\":\"" + ingredientName + "\"}", token).toString())
@@ -203,6 +232,16 @@ class McpEndpointTest {
             deleteList(memberListId, member.bearerToken(restTemplate));
             member.close();
         }
+    }
+
+    /** One tool as {@code tools/list} describes it. */
+    private JsonNode tool(String name) {
+        JsonNode tools = json.readTree(post(LIST_TOOLS, account.bearerToken(restTemplate)).getBody())
+                .at("/result/tools");
+        return tools.valueStream()
+                .filter(tool -> name.equals(tool.get("name").asString()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("No MCP tool called " + name));
     }
 
     private String createList(String name, String token) {

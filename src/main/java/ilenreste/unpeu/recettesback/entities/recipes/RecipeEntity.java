@@ -5,6 +5,7 @@ import ilenreste.unpeu.recettesback.entities.reference.TagEntity;
 import ilenreste.unpeu.recettesback.entities.users.UserEntity;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
 import jakarta.persistence.FetchType;
@@ -85,6 +86,10 @@ public class RecipeEntity {
 
     @Column(columnDefinition = "text")
     private String recommendations;
+
+    /** How much the recipe makes, or null when the author did not say. */
+    @Embedded
+    private RecipeYield recipeYield;
 
     /** The owner. Immutable after creation, and what the ownership check reads. */
     @CreatedBy

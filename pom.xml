@@ -242,7 +242,9 @@
                                 <schemaMapping>UserResponse=ilenreste.unpeu.recettesback.models.users.responses.UserResponse</schemaMapping>
                                 <schemaMapping>CreateRecipeRequest=ilenreste.unpeu.recettesback.models.recipes.requests.CreateRecipeRequest</schemaMapping>
                                 <schemaMapping>UpdateRecipeRequest=ilenreste.unpeu.recettesback.models.recipes.requests.UpdateRecipeRequest</schemaMapping>
+                                <schemaMapping>RecipeYieldRequest=ilenreste.unpeu.recettesback.models.recipes.requests.RecipeYieldRequest</schemaMapping>
                                 <schemaMapping>RecipeResponse=ilenreste.unpeu.recettesback.models.recipes.responses.RecipeResponse</schemaMapping>
+                                <schemaMapping>RecipeYieldResponse=ilenreste.unpeu.recettesback.models.recipes.responses.RecipeYieldResponse</schemaMapping>
                                 <schemaMapping>RecipeListRequest=ilenreste.unpeu.recettesback.models.recipes.requests.RecipeListRequest</schemaMapping>
                                 <schemaMapping>RecipeListResponse=ilenreste.unpeu.recettesback.models.recipes.responses.RecipeListResponse</schemaMapping>
                                 <schemaMapping>CategoryRequest=ilenreste.unpeu.recettesback.models.reference.requests.CategoryRequest</schemaMapping>

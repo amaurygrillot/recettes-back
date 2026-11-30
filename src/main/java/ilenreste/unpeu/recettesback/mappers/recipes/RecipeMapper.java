@@ -6,6 +6,7 @@ import ilenreste.unpeu.recettesback.entities.recipes.RecipeIngredientEntity;
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeIngredientGroupEntity;
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeIntroductionEntity;
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeStepEntity;
+import ilenreste.unpeu.recettesback.entities.recipes.RecipeYield;
 import ilenreste.unpeu.recettesback.entities.reference.CategoryEntity;
 import ilenreste.unpeu.recettesback.entities.reference.ReferenceEntity;
 import ilenreste.unpeu.recettesback.entities.reference.TagEntity;
@@ -17,6 +18,7 @@ import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeIntroductionR
 import ilenreste.unpeu.recettesback.models.recipes.responses.RecipePictureResponse;
 import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeResponse;
 import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeStepResponse;
+import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeYieldResponse;
 import ilenreste.unpeu.recettesback.services.reference.AbstractReferenceService;
 import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeSummaryResponse;
 import ilenreste.unpeu.recettesback.models.reference.responses.CategoryResponse;
@@ -77,6 +79,7 @@ public class RecipeMapper {
                 recipe.getTitle(),
                 toIntroduction(recipe.getIntroduction()),
                 recipe.getRecommendations(),
+                toYield(recipe.getRecipeYield()),
                 toAuthor(recipe),
                 toCategories(recipe, categoryParentIds),
                 toTags(recipe),
@@ -93,6 +96,13 @@ public class RecipeMapper {
         return introduction == null
                 ? null
                 : new RecipeIntroductionResponse(introduction.getRecipeId(), introduction.getText());
+    }
+
+    /** Null when the author did not say — never an object with empty fields. */
+    private RecipeYieldResponse toYield(RecipeYield recipeYield) {
+        return recipeYield == null
+                ? null
+                : new RecipeYieldResponse(recipeYield.quantity(), recipeYield.label());
     }
 
     /**

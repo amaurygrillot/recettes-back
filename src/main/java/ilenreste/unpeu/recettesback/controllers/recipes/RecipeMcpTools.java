@@ -83,7 +83,8 @@ public class RecipeMcpTools {
 
     @McpTool(name = "update_recipe",
             description = "Partially update a recipe the caller wrote (or any, for an admin). An absent field is "
-                    + "left alone; a present list replaces the whole list.",
+                    + "left alone; a present list replaces the whole list. A recipeYield replaces the yield as a "
+                    + "whole, and recipeYield {} removes it: leave the field out to keep it.",
             annotations = @McpTool.McpAnnotations(idempotentHint = true, openWorldHint = false))
     public RecipeResponse updateRecipe(
             @McpToolParam(description = "The recipe id") String id,

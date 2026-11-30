@@ -810,3 +810,315 @@ Content-Type: application/json
         client.assert(response.status === 400, "Expected 400 but got " + response.status);
     });
 %}
+
+### ---------------------------------------------------------------------------------------------------
+### The yield: "recipeYield", how much the recipe makes - a number from 1 to 999 and a word of at most
+### 30 characters. Optional, null in the full recipe when the author did not say, and absent from the
+### rows of the listing. Run requests 1 and 4 first. Writing it follows the same 401, 403 and 404 as
+### any other field (requests 17, 18 and 22).
+
+### Y1. Create a recipe that says what it makes -> 201 Created, the word trimmed
+POST {{baseUrl}}/recipes
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "title": "Sablés",
+  "recipeYield": {"quantity": 12, "label": "  biscuits  "},
+  "categoryIds": ["{{categoryId}}"],
+  "ingredientGroups": [{"ingredients": [{"ingredientId": "{{ingredientId}}"}]}],
+  "steps": [{"instruction": "Mélanger"}]
+}
+
+> {%
+    client.test("Returns 201 with the yield", function () {
+        client.assert(response.status === 201, "Expected 201 but got " + response.status);
+        client.global.set("yieldRecipeId", response.body.id);
+        const yielded = response.body.recipeYield;
+        client.assert(yielded.quantity === 12 && yielded.label === "biscuits",
+            "Unexpected yield: " + JSON.stringify(yielded));
+    });
+%}
+
+### Y2. Read it back with no credentials -> 200 OK, same yield
+GET {{baseUrl}}/recipes/{{yieldRecipeId}}
+
+> {%
+    client.test("Returns the yield", function () {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+        const yielded = response.body.recipeYield;
+        client.assert(yielded.quantity === 12 && yielded.label === "biscuits",
+            "Unexpected yield: " + JSON.stringify(yielded));
+    });
+%}
+
+### Y3. The listing rows do not carry it -> 200 OK
+GET {{baseUrl}}/recipes?title=sabl
+
+> {%
+    client.test("A summary has no recipeYield", function () {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+        client.assert(response.body.content[0].recipeYield === undefined, "A summary must not carry the yield");
+    });
+%}
+
+### Y4. Update without mentioning it -> 200 OK, unchanged
+PUT {{baseUrl}}/recipes/{{yieldRecipeId}}
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "title": "Sablés au beurre"
+}
+
+> {%
+    client.test("Keeps the yield", function () {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+        const yielded = response.body.recipeYield;
+        client.assert(yielded.quantity === 12 && yielded.label === "biscuits",
+            "Unexpected yield: " + JSON.stringify(yielded));
+    });
+%}
+
+### Y5. An explicit null is the same as saying nothing -> 200 OK, unchanged
+PUT {{baseUrl}}/recipes/{{yieldRecipeId}}
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "recipeYield": null
+}
+
+> {%
+    client.test("Keeps the yield", function () {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+        const yielded = response.body.recipeYield;
+        client.assert(yielded.quantity === 12 && yielded.label === "biscuits",
+            "Unexpected yield: " + JSON.stringify(yielded));
+    });
+%}
+
+### Y6. Replace it -> 200 OK
+PUT {{baseUrl}}/recipes/{{yieldRecipeId}}
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "recipeYield": {"quantity": 6, "label": "parts"}
+}
+
+> {%
+    client.test("Replaces the yield", function () {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+        const yielded = response.body.recipeYield;
+        client.assert(yielded.quantity === 6 && yielded.label === "parts",
+            "Unexpected yield: " + JSON.stringify(yielded));
+    });
+%}
+
+### Y7. A number with no word counts "personnes" -> 200 OK. The object replaces the whole yield: "parts" is not kept.
+PUT {{baseUrl}}/recipes/{{yieldRecipeId}}
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "recipeYield": {"quantity": 4}
+}
+
+> {%
+    client.test("Defaults the word", function () {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+        const yielded = response.body.recipeYield;
+        client.assert(yielded.quantity === 4 && yielded.label === "personnes",
+            "Unexpected yield: " + JSON.stringify(yielded));
+    });
+%}
+
+### Y8. A blank word does the same -> 200 OK
+PUT {{baseUrl}}/recipes/{{yieldRecipeId}}
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "recipeYield": {"quantity": 8, "label": "   "}
+}
+
+> {%
+    client.test("Defaults the word", function () {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+        const yielded = response.body.recipeYield;
+        client.assert(yielded.quantity === 8 && yielded.label === "personnes",
+            "Unexpected yield: " + JSON.stringify(yielded));
+    });
+%}
+
+### Y9. A word with no number -> 400 Bad Request, nothing changes
+PUT {{baseUrl}}/recipes/{{yieldRecipeId}}
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "recipeYield": {"label": "biscuits"}
+}
+
+> {%
+    client.test("Returns 400", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
+### Y10. A number below 1 -> 400 Bad Request
+PUT {{baseUrl}}/recipes/{{yieldRecipeId}}
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "recipeYield": {"quantity": 0}
+}
+
+> {%
+    client.test("Returns 400", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
+### Y11. A number above 999 -> 400 Bad Request
+PUT {{baseUrl}}/recipes/{{yieldRecipeId}}
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "recipeYield": {"quantity": 1000}
+}
+
+> {%
+    client.test("Returns 400", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
+### Y12. A fraction -> 400 Bad Request, not truncated to 12
+PUT {{baseUrl}}/recipes/{{yieldRecipeId}}
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "recipeYield": {"quantity": 12.5}
+}
+
+> {%
+    client.test("Returns 400", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
+### Y13. A word of 31 characters -> 400 Bad Request (30 is the longest, counted once trimmed)
+PUT {{baseUrl}}/recipes/{{yieldRecipeId}}
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "recipeYield": {"quantity": 4, "label": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+}
+
+> {%
+    client.test("Returns 400", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
+### Y13b. A misspelled key -> 400 Bad Request. Ignored, it would leave no quantity and remove the yield.
+PUT {{baseUrl}}/recipes/{{yieldRecipeId}}
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "recipeYield": {"quantite": 4}
+}
+
+> {%
+    client.test("Returns 400", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
+### Y13c. A blank string for a number -> 400 Bad Request, for the same reason. "12" is refused too.
+PUT {{baseUrl}}/recipes/{{yieldRecipeId}}
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "recipeYield": {"quantity": ""}
+}
+
+> {%
+    client.test("Returns 400", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
+### Y14. An empty object removes the yield -> 200 OK, recipeYield is null
+PUT {{baseUrl}}/recipes/{{yieldRecipeId}}
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "recipeYield": {}
+}
+
+> {%
+    client.test("Removes the yield", function () {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+        client.assert(response.body.recipeYield === null,
+            "Expected null, got " + JSON.stringify(response.body.recipeYield));
+    });
+%}
+
+### Y15. Create with an unusable yield -> 400 Bad Request
+POST {{baseUrl}}/recipes
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "title": "Sablés refusés",
+  "recipeYield": {"label": "biscuits"},
+  "categoryIds": ["{{categoryId}}"],
+  "ingredientGroups": [{"ingredients": [{"ingredientId": "{{ingredientId}}"}]}],
+  "steps": [{"instruction": "Mélanger"}]
+}
+
+> {%
+    client.test("Returns 400", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
+### Y16. Create with an empty yield -> 201 Created, recipeYield is null
+POST {{baseUrl}}/recipes
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "title": "Sablés sans rendement",
+  "recipeYield": {},
+  "categoryIds": ["{{categoryId}}"],
+  "ingredientGroups": [{"ingredients": [{"ingredientId": "{{ingredientId}}"}]}],
+  "steps": [{"instruction": "Mélanger"}]
+}
+
+> {%
+    client.test("Returns 201 with no yield", function () {
+        client.assert(response.status === 201, "Expected 201 but got " + response.status);
+        client.global.set("noYieldRecipeId", response.body.id);
+        client.assert(response.body.recipeYield === null,
+            "Expected null, got " + JSON.stringify(response.body.recipeYield));
+    });
+%}
+
+### Y17. Clean up -> 204 No Content, twice
+DELETE {{baseUrl}}/recipes/{{yieldRecipeId}}
+Authorization: Bearer {{authorToken}}
+
+###
+DELETE {{baseUrl}}/recipes/{{noYieldRecipeId}}
+Authorization: Bearer {{authorToken}}

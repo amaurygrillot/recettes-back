@@ -56,6 +56,7 @@ Accept: application/json, text/event-stream
 
 { "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": "create_recipe", "arguments": { "recipe": {
   "title": "Tarte aux pommes",
+  "recipeYield": { "quantity": 6, "label": "parts" },
   "categoryIds": ["{{categoryId}}"],
   "ingredientGroups": [ { "ingredients": [ { "ingredientId": "{{ingredientId}}", "quantity": 200 } ] } ],
   "steps": [ { "instruction": "Melanger puis cuire." } ]
@@ -78,6 +79,14 @@ Content-Type: application/json
 Accept: application/json, text/event-stream
 
 { "jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": { "name": "update_recipe", "arguments": { "id": "{{recipeId}}", "changes": { "title": "Tarte aux poires" } } } }
+
+### Remove the yield with an empty object - 200, "recipeYield" comes back null
+POST {{host}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{ "jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": { "name": "update_recipe", "arguments": { "id": "{{recipeId}}", "changes": { "recipeYield": {} } } } }
 
 ### Search - 200
 POST {{host}}/mcp

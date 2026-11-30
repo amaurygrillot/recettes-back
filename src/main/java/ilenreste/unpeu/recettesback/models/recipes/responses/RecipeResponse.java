@@ -2,6 +2,7 @@ package ilenreste.unpeu.recettesback.models.recipes.responses;
 
 import ilenreste.unpeu.recettesback.models.reference.responses.CategoryResponse;
 import ilenreste.unpeu.recettesback.models.reference.responses.TagResponse;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.Instant;
 import java.util.List;
@@ -21,12 +22,17 @@ import java.util.List;
  * introduction opens the recipe, the recommendations sit beside it — and only the
  * introduction is an addressable section with an id. See
  * {@link RecipeIntroductionResponse}.
+ * <p>
+ * {@code recipeYield} is null too when the author did not say how much the recipe makes. It is only here: the listing
+ * row, {@link RecipeSummaryResponse}, does not carry it.
  */
 public record RecipeResponse(
         String id,
         String title,
         RecipeIntroductionResponse introduction,
         String recommendations,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+        RecipeYieldResponse recipeYield,
         RecipeAuthorResponse author,
         List<CategoryResponse> categories,
         List<TagResponse> tags,

@@ -3,9 +3,11 @@ package ilenreste.unpeu.recettesback.mappers.recipes;
 import ilenreste.unpeu.recettesback.entities.media.MediaEntity;
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeCoverPictureEntity;
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeEntity;
+import ilenreste.unpeu.recettesback.entities.recipes.RecipeYield;
 import ilenreste.unpeu.recettesback.entities.users.UserEntity;
 import ilenreste.unpeu.recettesback.mappers.reference.ReferenceMapper;
 import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeSummaryResponse;
+import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeYieldResponse;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -16,7 +18,7 @@ import static org.mockito.Mockito.mock;
 /**
  * The listing row is the one place the cover pictures are read in bulk, so what it exposes of them is
  * pinned here: the thumbnail is the first picture, and the whole list is there, in order, for the
- * card that shows them as a small slider.
+ * card that shows them as a small slider. The optional yield of the whole recipe is pinned here too.
  */
 class RecipeMapperTest {
 
@@ -48,6 +50,20 @@ class RecipeMapperTest {
 
         assertThat(summary.coverMediaIds()).containsExactly("m-1", "m-2", "m-3");
         assertThat(summary.coverMediaId()).isEqualTo("m-1");
+    }
+
+    @Test
+    void carriesTheYieldOfTheWholeRecipe() {
+        RecipeEntity recipe = recipeWithCovers();
+        recipe.setRecipeYield(new RecipeYield(12, "biscuits"));
+
+        assertThat(mapper.toResponse(recipe, Map.of()).recipeYield())
+                .isEqualTo(new RecipeYieldResponse(12, "biscuits"));
+    }
+
+    @Test
+    void answersANullYieldForARecipeThatStatesNone() {
+        assertThat(mapper.toResponse(recipeWithCovers(), Map.of()).recipeYield()).isNull();
     }
 
     @Test

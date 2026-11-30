@@ -52,25 +52,25 @@ class UpdateRecipeRequestValidationTest {
 
     /** Every field absent: the shape a partial update that touches nothing takes. */
     private static UpdateRecipeRequest nothing() {
-        return new UpdateRecipeRequest(Optional.empty(), Optional.empty(), Optional.empty(),
+        return new UpdateRecipeRequest(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty());
     }
 
     private UpdateRecipeRequest withCategoryIds(Optional<List<String>> categoryIds) {
-        return new UpdateRecipeRequest(Optional.empty(), Optional.empty(), Optional.empty(),
+        return new UpdateRecipeRequest(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 categoryIds, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     private UpdateRecipeRequest withIngredientGroups(
             Optional<List<RecipeIngredientGroupRequest>> ingredientGroups) {
-        return new UpdateRecipeRequest(Optional.empty(), Optional.empty(), Optional.empty(),
+        return new UpdateRecipeRequest(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), ingredientGroups,
                 Optional.empty());
     }
 
     private UpdateRecipeRequest withSteps(Optional<List<RecipeStepRequest>> steps) {
-        return new UpdateRecipeRequest(Optional.empty(), Optional.empty(), Optional.empty(),
+        return new UpdateRecipeRequest(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), steps);
     }
 
@@ -103,7 +103,7 @@ class UpdateRecipeRequestValidationTest {
         // Same Optional<List<String>> type, deliberately different rule. The annotation is the only
         // thing expressing the difference, which is why both halves are asserted.
         UpdateRecipeRequest clearingTags = new UpdateRecipeRequest(Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.of(List.of()), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(List.of()), Optional.empty(),
                 Optional.empty(), Optional.empty());
 
         assertThat(validator.validate(clearingTags)).isEmpty();
@@ -112,7 +112,7 @@ class UpdateRecipeRequestValidationTest {
     @Test
     void aBlankTitleIsRejected_butAnOmittedOneIsNot() {
         UpdateRecipeRequest blank = new UpdateRecipeRequest(Optional.of("   "), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty());
 
         assertThat(validator.validate(blank)).hasSize(1);
@@ -175,7 +175,7 @@ class UpdateRecipeRequestValidationTest {
     @Test
     void aBlankIntroductionIsValid_becauseThatIsHowTheSectionIsRemoved() {
         UpdateRecipeRequest removing = new UpdateRecipeRequest(Optional.empty(),
-                Optional.of(new RecipeIntroductionRequest("")), Optional.empty(), Optional.empty(),
+                Optional.of(new RecipeIntroductionRequest("")), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
 
         assertThat(validator.validate(removing)).isEmpty();

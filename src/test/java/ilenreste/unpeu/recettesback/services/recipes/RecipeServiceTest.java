@@ -2,6 +2,7 @@ package ilenreste.unpeu.recettesback.services.recipes;
 
 import ilenreste.unpeu.recettesback.entities.media.MediaEntity;
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeEntity;
+import ilenreste.unpeu.recettesback.entities.recipes.RecipeYield;
 import ilenreste.unpeu.recettesback.entities.reference.CategoryEntity;
 import ilenreste.unpeu.recettesback.entities.users.UserEntity;
 import ilenreste.unpeu.recettesback.exceptions.ForbiddenOperationException;
@@ -16,9 +17,11 @@ import ilenreste.unpeu.recettesback.models.recipes.requests.RecipePictureRequest
 import ilenreste.unpeu.recettesback.models.recipes.requests.RecipeSearchRequest;
 import ilenreste.unpeu.recettesback.models.recipes.requests.RecipeSortField;
 import ilenreste.unpeu.recettesback.models.recipes.requests.RecipeStepRequest;
+import ilenreste.unpeu.recettesback.models.recipes.requests.RecipeYieldRequest;
 import ilenreste.unpeu.recettesback.models.recipes.requests.UpdateRecipeRequest;
 import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeResponse;
 import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeSummaryResponse;
+import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeYieldResponse;
 import ilenreste.unpeu.recettesback.repositories.media.MediaRepository;
 import ilenreste.unpeu.recettesback.repositories.recipes.RecipesRepository;
 import ilenreste.unpeu.recettesback.repositories.reference.CategoriesRepository;
@@ -102,7 +105,7 @@ class RecipeServiceTest {
     }
 
     private UpdateRecipeRequest titleOnly(String title) {
-        return new UpdateRecipeRequest(Optional.of(title), Optional.empty(), Optional.empty(),
+        return new UpdateRecipeRequest(Optional.of(title), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty());
     }
@@ -519,7 +522,7 @@ class RecipeServiceTest {
             return saved;
         });
 
-        CreateRecipeRequest request = new CreateRecipeRequest("Tarte", null, null,
+        CreateRecipeRequest request = new CreateRecipeRequest("Tarte", null, null, null,
                 List.of("cat-1"), List.of(),
                 List.of(new RecipePictureRequest("media-2", "second"),
                         new RecipePictureRequest("media-1", "first")),
@@ -555,7 +558,7 @@ class RecipeServiceTest {
         when(mediaRepository.findAllPublicById(any())).thenReturn(List.of());
         when(currentUserService.currentUserId()).thenReturn(Optional.of("u-1"));
 
-        CreateRecipeRequest request = new CreateRecipeRequest("Tarte", null, null,
+        CreateRecipeRequest request = new CreateRecipeRequest("Tarte", null, null, null,
                 List.of("cat-1"), List.of(),
                 List.of(new RecipePictureRequest("ghost", null)), List.of(), List.of());
 
@@ -576,7 +579,7 @@ class RecipeServiceTest {
     void refusesToCreateARecipeWithNoAuthenticatedCaller() {
         when(currentUserService.currentUserId()).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> recipeService.create(new CreateRecipeRequest("Tarte", null, null,
+        assertThatThrownBy(() -> recipeService.create(new CreateRecipeRequest("Tarte", null, null, null,
                 List.of("cat-1"), List.of(), List.of(), List.of(), List.of())))
                 .isInstanceOf(ForbiddenOperationException.class)
                 .hasMessageContaining("signed in");
@@ -591,13 +594,13 @@ class RecipeServiceTest {
         when(recipesRepository.save(any())).thenAnswer(invocation -> stamped(invocation.getArgument(0)));
 
         RecipeResponse withIntro = recipeService.create(new CreateRecipeRequest("Tarte",
-                new RecipeIntroductionRequest("Une tarte de famille."), null,
+                new RecipeIntroductionRequest("Une tarte de famille."), null, null,
                 List.of("cat-1"), List.of(), List.of(), List.of(), List.of()));
         assertThat(withIntro.introduction()).isNotNull();
         assertThat(withIntro.introduction().text()).isEqualTo("Une tarte de famille.");
 
         RecipeResponse blank = recipeService.create(new CreateRecipeRequest("Tarte",
-                new RecipeIntroductionRequest("   "), null,
+                new RecipeIntroductionRequest("   "), null, null,
                 List.of("cat-1"), List.of(), List.of(), List.of(), List.of()));
         // Null, not an object with empty text: a client renders the block if the field is there.
         assertThat(blank.introduction()).isNull();
@@ -618,7 +621,7 @@ class RecipeServiceTest {
         when(currentUserService.currentUserId()).thenReturn(Optional.of("u-1"));
 
         recipeService.update("r-1", new UpdateRecipeRequest(Optional.empty(),
-                Optional.of(new RecipeIntroductionRequest("")), Optional.empty(), Optional.empty(),
+                Optional.of(new RecipeIntroductionRequest("")), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
 
         // Set to null so orphanRemoval turns it into a DELETE, rather than left as an empty block.
@@ -640,6 +643,81 @@ class RecipeServiceTest {
         recipeService.update("r-1", titleOnly("Tarte aux pommes"));
 
         assertThat(existing.getIntroduction()).isNotNull();
+    }
+
+    @Test
+    void storesTheYieldGivenOnCreate_countingPersonnesWhenItHasNoLabel() {
+        when(currentUserService.currentUserId()).thenReturn(Optional.of("u-1"));
+        when(categoriesRepository.findAllById(any())).thenReturn(List.of(category("cat-1")));
+        when(recipesRepository.save(any())).thenAnswer(invocation -> stamped(invocation.getArgument(0)));
+
+        assertThat(createdYield(new RecipeYieldRequest(12, " biscuits ")))
+                .isEqualTo(new RecipeYieldResponse(12, "biscuits"));
+        assertThat(createdYield(new RecipeYieldRequest(4, null)))
+                .isEqualTo(new RecipeYieldResponse(4, "personnes"));
+        assertThat(createdYield(new RecipeYieldRequest(4, "  ")))
+                .isEqualTo(new RecipeYieldResponse(4, "personnes"));
+    }
+
+    @Test
+    void storesNoYieldOnCreateWhenItIsAbsentOrEmpty() {
+        when(currentUserService.currentUserId()).thenReturn(Optional.of("u-1"));
+        when(categoriesRepository.findAllById(any())).thenReturn(List.of(category("cat-1")));
+        when(recipesRepository.save(any())).thenAnswer(invocation -> stamped(invocation.getArgument(0)));
+
+        assertThat(createdYield(null)).isNull();
+        assertThat(createdYield(new RecipeYieldRequest(null, null))).isNull();
+    }
+
+    @Test
+    void replacesTheYieldWholesaleOnUpdate() {
+        RecipeEntity existing = existingRecipeYielding(new RecipeYield(12, "biscuits"));
+
+        recipeService.update("r-1", yieldOnly(new RecipeYieldRequest(6, "parts")));
+        assertThat(existing.getRecipeYield()).isEqualTo(new RecipeYield(6, "parts"));
+
+        // The label is not carried over from the stored yield: the object replaces it as a whole.
+        recipeService.update("r-1", yieldOnly(new RecipeYieldRequest(8, null)));
+        assertThat(existing.getRecipeYield()).isEqualTo(new RecipeYield(8, "personnes"));
+    }
+
+    @Test
+    void removesTheYieldWhenAnUpdateSendsAnEmptyOne() {
+        RecipeEntity existing = existingRecipeYielding(new RecipeYield(12, "biscuits"));
+
+        RecipeResponse updated = recipeService.update("r-1", yieldOnly(new RecipeYieldRequest(null, null)));
+
+        assertThat(existing.getRecipeYield()).isNull();
+        assertThat(updated.recipeYield()).isNull();
+    }
+
+    @Test
+    void leavesTheYieldAloneWhenAnUpdateDoesNotMentionIt() {
+        RecipeEntity existing = existingRecipeYielding(new RecipeYield(12, "biscuits"));
+
+        recipeService.update("r-1", titleOnly("Tarte aux pommes"));
+
+        assertThat(existing.getRecipeYield()).isEqualTo(new RecipeYield(12, "biscuits"));
+    }
+
+    private RecipeYieldResponse createdYield(RecipeYieldRequest recipeYield) {
+        return recipeService.create(new CreateRecipeRequest("Tarte", null, null, recipeYield,
+                List.of("cat-1"), List.of(), List.of(), List.of(), List.of())).recipeYield();
+    }
+
+    /** A stored recipe its own author is about to update. */
+    private RecipeEntity existingRecipeYielding(RecipeYield recipeYield) {
+        RecipeEntity existing = recipe("r-1", "u-1", "Tarte");
+        existing.setRecipeYield(recipeYield);
+        when(recipesRepository.findById("r-1")).thenReturn(Optional.of(existing));
+        when(recipesRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(currentUserService.currentUserId()).thenReturn(Optional.of("u-1"));
+        return existing;
+    }
+
+    private UpdateRecipeRequest yieldOnly(RecipeYieldRequest recipeYield) {
+        return new UpdateRecipeRequest(Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(recipeYield),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     private CategoryEntity category(String id) {

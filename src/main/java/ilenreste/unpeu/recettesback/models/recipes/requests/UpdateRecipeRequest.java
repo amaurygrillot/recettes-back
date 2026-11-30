@@ -48,6 +48,9 @@ import java.util.Optional;
  * text, {@code {"introduction": {"text": ""}}}; see
  * {@link RecipeIntroductionRequest}. Omitting the field leaves the introduction
  * alone, as with everything else here.
+ * <p>
+ * {@code recipeYield} has the same third state and spells it {@code {"recipeYield": {}}}; see
+ * {@link RecipeYieldRequest}.
  *
  * <h2>Why the rule is {@link NotEmptyIfPresent} and not {@code @NotEmpty}</h2>
  * The obvious spelling, {@code Optional<@NotEmpty List<String>> categoryIds},
@@ -80,6 +83,9 @@ public record UpdateRecipeRequest(
 
         @JsonProperty(required = false)
         Optional<String> recommendations,
+
+        @JsonProperty(required = false)
+        Optional<@Valid RecipeYieldRequest> recipeYield,
 
         @NotEmptyIfPresent
         @JsonProperty(required = false)
