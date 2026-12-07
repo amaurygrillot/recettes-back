@@ -54,7 +54,9 @@ public class SecurityFilterConfig {
                         // anything thrown outside the advice chain - a filter throwing before the
                         // dispatcher servlet, for one. See docs/security-error-handling.md.
                         .requestMatchers("/error").permitAll()
-                        .requestMatchers("/public/**", "/health").permitAll()
+                        // The deployment's health check: "UP" or "DOWN" and nothing else (application.properties).
+                        // No other actuator endpoint is exposed; were one added, it would fall to the rules below.
+                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
 
                         // The API description and its viewer. Public so that Swagger UI can load the spec
                         // before anyone has a token - "Authorize" in the UI is what attaches one. Springdoc is off
