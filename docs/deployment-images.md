@@ -17,7 +17,8 @@ Decided and set up on 2026-12-07, as the first of three steps towards the recett
 - **Base images are pinned by digest**, like the GitHub actions; Dependabot (`docker` ecosystem) proposes the new
   digests, which is how a security fix in the JRE or the OS reaches the image.
 - Uploaded media go to **`/data/media`** (`APP_MEDIA_STORAGE_PATH`), a volume the deployment mounts: a new image never
-  touches them ([media-storage.md](media-storage.md) asks for exactly that).
+  touches them ([media-storage.md](media-storage.md) asks for exactly that). Mount a **named volume** there: a fresh
+  one takes the image's owner (uid 10001), whereas a host directory keeps its own and uploads would fail.
 - `JAVA_TOOL_OPTIONS`: the heap follows the container's memory limit (75 %), and an `OutOfMemoryError` stops the JVM so
   that Docker restarts it rather than leaving it half alive.
 - Everything else comes from the environment at run time, never from the image: `SPRING_DATASOURCE_URL`,
