@@ -28,6 +28,9 @@ runs on every pull request into the three long-lived branches and every push to 
 which generates the `*Api` interfaces, compiles, runs every test and applies the JaCoCo gate (90 % of lines). The
 coverage report is kept as an artifact of the run for 14 days.
 
+After a push to `staging`, a third job, **`deploy`**, puts the image it has just published on the recette
+([deployment-images.md](deployment-images.md#deployed-automatically-to-the-recette)).
+
 **The tests get their own PostgreSQL.** A `postgres` service container is started for the run on `localhost:5432`,
 database `postgres`, which is exactly what `application.properties` points to, so no test configuration differs from a
 development machine: only `DB_USERNAME` / `DB_PASSWORD` come from the workflow. It is created empty at every run and
