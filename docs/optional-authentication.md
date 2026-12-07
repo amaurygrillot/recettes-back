@@ -177,7 +177,7 @@ is 401 for exactly this reason.
 ```java
 .authorizeHttpRequests(auth -> auth
     .requestMatchers("/error").permitAll()
-    .requestMatchers("/public/**", "/health").permitAll()
+    .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
 
     // public reads
     .requestMatchers(HttpMethod.GET, "/recipes/**", "/ingredients/**", "/categories/**",

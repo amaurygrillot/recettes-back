@@ -74,6 +74,14 @@ write it down in `docs/` rather than only in a commit message or chat, and keep 
 changes. This file (`CLAUDE.md`) stays focused on operational guidance for working in the codebase;
 `docs/` is for the "why" behind the product and the architecture.
 
+### Git
+
+Ask before committing or pushing. **`develop` is the default branch**: a feature branch starts from `develop` and goes
+back into it through a pull request; `staging` (the recette) and `master` (production) only receive promotions by pull
+request. The three are protected (pull request and green `build-and-test` and `image` checks required), so never commit
+to them directly. The model and the CI (which runs `./mvnw verify` against a throwaway PostgreSQL) are described in
+[docs/continuous-integration.md](docs/continuous-integration.md).
+
 ## Commands
 
 All commands use the Maven Wrapper (`mvnw.cmd` on Windows, `./mvnw` in a POSIX shell).
