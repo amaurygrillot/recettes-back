@@ -22,16 +22,19 @@ and is reached through a private network (Tailscale).
 
 ## The CI workflow
 
-`.github/workflows/ci.yml`, one job, **`build-and-test`**, on every pull request into the three long-lived branches and
-every push to them: `./mvnw verify` on Temurin 25, which generates the `*Api` interfaces, compiles, runs every test and
-applies the JaCoCo gate (90 % of lines). The coverage report is kept as an artifact of the run for 14 days.
+`.github/workflows/ci.yml`, two jobs: **`build-and-test`** and then **`image`**, which builds, starts and (from
+`staging` and `master` only) publishes the Docker image ([deployment-images.md](deployment-images.md)). `build-and-test`
+runs on every pull request into the three long-lived branches and every push to them: `./mvnw verify` on Temurin 25,
+which generates the `*Api` interfaces, compiles, runs every test and applies the JaCoCo gate (90 % of lines). The
+coverage report is kept as an artifact of the run for 14 days.
 
 **The tests get their own PostgreSQL.** A `postgres` service container is started for the run on `localhost:5432`,
 database `postgres`, which is exactly what `application.properties` points to, so no test configuration differs from a
 development machine: only `DB_USERNAME` / `DB_PASSWORD` come from the workflow. It is created empty at every run and
 `ReferenceDataSeeder` fills it, as on a fresh clone. This is the isolated database that
 [testing-database.md](testing-database.md) lacks locally; on a development machine the tests still use the development
-database. `MAIL_USERNAME` / `MAIL_PASSWORD` are placeholders: the properties need them to resolve, and no test sends mail.
+database. `MAIL_USERNAME` / `MAIL_PASSWORD` are placeholders: the properties need them to resolve, and no test sends
+mail.
 
 Choices worth knowing:
 
@@ -47,11 +50,11 @@ Choices worth knowing:
 ## Branch protection
 
 `master`, `staging` and `develop` are protected by a GitHub ruleset: changes only through a pull request, the
-`build-and-test` check green and up to date with the target branch, no force push, no deletion. There is no required
-review: on a solo project it would only be approved by its own author.
+`build-and-test` and `image` checks green and up to date with the target branch, no force push, no deletion. There is no
+required review: on a solo project it would only be approved by its own author.
 
 ## Dependabot
 
-`.github/dependabot.yml`: Maven and the GitHub actions, weekly on Monday, into `develop`, minor and patch updates
-grouped into one pull request. Security updates are opened as soon as an advisory is published, independently of that
-schedule.
+`.github/dependabot.yml`: Maven, the GitHub actions and the Dockerfile's base images, weekly on Monday, into `develop`,
+minor and patch updates grouped into one pull request. Security updates are opened as soon as an advisory is published,
+independently of that schedule.

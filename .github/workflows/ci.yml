@@ -1,5 +1,5 @@
 # Builds and tests every pull request, and every push to the long-lived branches.
-# The required status check on develop, staging and master is the job below, "build-and-test".
+# The required status checks on develop, staging and master are its two jobs, "build-and-test" and "image".
 # Why and how: docs/continuous-integration.md
 name: CI
 
@@ -73,3 +73,90 @@ jobs:
           path: target/site/jacoco/
           if-no-files-found: ignore
           retention-days: 14
+
+  # The Docker image of the application (Dockerfile), built from the commit the job above has just tested, then started
+  # against a throwaway PostgreSQL until /actuator/health answers. It is published to ghcr.io only from the branches that
+  # are deployed (staging, then master); on a pull request or develop it is built and checked, never published.
+  image:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # only used by the publication steps, which run on pushes to staging and master alone
+
+    services:
+      postgres:
+        # Pinned by digest like the actions; updated by hand (Dependabot does not see service images).
+        image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+        env:
+          POSTGRES_USER: recettes
+          POSTGRES_PASSWORD: recettes-ci
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U recettes"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      IMAGE: ghcr.io/amaurygrillot/recettes-back
+      PUBLISH: ${{ github.event_name == 'push' && (github.ref_name == 'staging' || github.ref_name == 'master') }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Layers are kept in the Actions cache between runs, so an unchanged pom.xml does not download Maven again.
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          push: false
+          tags: recettes-back:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Start it and wait for /actuator/health
+        run: |
+          docker run --detach --name back --network host \
+            --env SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/postgres \
+            --env DB_USERNAME=recettes --env DB_PASSWORD=recettes-ci \
+            --env MAIL_USERNAME=ci@example.invalid --env MAIL_PASSWORD=unused \
+            recettes-back:ci
+          for attempt in $(seq 1 60); do
+            if [ "$(curl --silent http://localhost:8080/actuator/health)" = '{"status":"UP"}' ]; then
+              echo "Healthy after ${attempt} attempt(s)"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "The image never became healthy:"
+          docker logs back
+          exit 1
+
+      - name: Check it runs as an unprivileged user
+        run: test "$(docker exec back id -u)" != 0
+
+      - name: Log in to ghcr.io
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Tagged with the commit (what a deployment names, and what a rollback goes back to) and with the branch.
+      - name: Publish it
+        if: env.PUBLISH == 'true'
+        run: |
+          for tag in "sha-${GITHUB_SHA}" "${GITHUB_REF_NAME}"; do
+            docker tag recettes-back:ci "${IMAGE}:${tag}"
+            docker push "${IMAGE}:${tag}"
+          done

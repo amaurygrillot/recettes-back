@@ -68,7 +68,9 @@ Rejected:
 `POST /mcp` (the MCP server) is not REST: it is JSON-RPC over Streamable HTTP, with its own tool schemas generated from the
 request records, and it is documented in [mcp-server.md](mcp-server.md). It is absent from the YAML and from what springdoc
 serves, and the `@JsonProperty(required = false)` annotations those tools depend on are untouched. `/error` is
-Spring's, and absent for the same reason.
+Spring's, and absent for the same reason. So is `GET /actuator/health`, Spring Boot Actuator's: it is the deployment's
+health check, not part of the API a client uses ([deployment-images.md](deployment-images.md)), and springdoc does not
+list actuator endpoints.
 
 ### springdoc is a viewer and a drift check, never the author
 
