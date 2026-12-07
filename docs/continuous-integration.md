@@ -14,7 +14,8 @@ copy of this document for its specifics.
 
 - Work starts from `develop` and goes back into it through a pull request, never by a direct push.
 - `develop → staging → master` are promotions: a pull request whose content was already checked one level below.
-- A hotfix starts from `master` and is merged back into `develop` as well, or the next promotion undoes it.
+- A hotfix starts from `master` and is merged back into `develop` as well; otherwise `develop` and the recette never get
+  it, and the next promotion may conflict with it.
 
 Nothing is exposed on the internet before the application and the server have been audited: the server has no open port
 and is reached through a private network (Tailscale).
@@ -37,8 +38,11 @@ Choices worth knowing:
 - **Actions are pinned to a full commit SHA**, with the tag in a comment. A tag can be moved to other code by whoever
   controls the action's repository; a SHA cannot. Dependabot proposes the updates.
 - **The token is read-only** (`permissions: contents: read`) and checkout does not keep the credentials.
+- **The PostgreSQL image is pinned by digest** too. Dependabot does not update service images, so the digest is
+  bumped by hand when moving to a new PostgreSQL release.
 - `mvnw` is committed with its executable bit, which the Linux runner (and a later Docker build) needs.
-- A new push cancels the run it makes obsolete.
+- On a pull request, a new push cancels the run it makes obsolete; pushes to the long-lived branches are never
+  cancelled, so every commit that lands there keeps its own result.
 
 ## Branch protection
 

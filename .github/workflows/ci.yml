@@ -9,10 +9,11 @@ on:
   push:
     branches: [develop, staging, master]
 
-# A new push to the same branch or pull request cancels the run it makes obsolete.
+# On a pull request, a new push cancels the run it makes obsolete. Pushes to the long-lived branches
+# are never cancelled: every commit that lands there keeps its own result.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Read-only token: this workflow never writes to the repository.
 permissions:
@@ -27,7 +28,8 @@ jobs:
     # spring.datasource.url (localhost:5432/postgres) as on a development machine.
     services:
       postgres:
-        image: postgres:19
+        # Pinned by digest like the actions; updated by hand (Dependabot does not see service images).
+        image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
         env:
           POSTGRES_USER: recettes
           POSTGRES_PASSWORD: recettes-ci
