@@ -1,5 +1,6 @@
 # Builds and tests every pull request, and every push to the long-lived branches.
-# The required status checks on develop, staging and master are its two jobs, "build-and-test" and "image".
+# The required status checks on develop, staging and master are "build-and-test" and "image";
+# the third job, "deploy", runs on staging only, after the merge.
 # Why and how: docs/continuous-integration.md
 name: CI
 
@@ -160,3 +161,42 @@ jobs:
             docker tag recettes-back:ci "${IMAGE}:${tag}"
             docker push "${IMAGE}:${tag}"
           done
+
+  # Only a push to staging: deploys the image just published to the recette. The runner joins the tailnet with its
+  # own OIDC token (no Tailscale secret stored here) and reaches the server's deploy account, which can run
+  # deploy.sh and nothing else. Why and how: docs/deployment-images.md and recettes-infra's docs/staging.md.
+  deploy:
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The secrets and variables below live in this environment, which only the staging branch may use.
+    environment: staging
+    # One deployment at a time, never cancelled half-way.
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    permissions:
+      id-token: write # the OIDC token traded for an ephemeral Tailscale node tagged tag:ci
+    steps:
+      - name: Join the tailnet
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ vars.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci
+          ping: ${{ vars.DEPLOY_HOST }}
+
+      # StrictHostKeyChecking with the known host keys: the key is never offered to another machine.
+      - name: Deploy
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=30 \
+            "deploy@${DEPLOY_HOST}" "back sha-${GITHUB_SHA}"
