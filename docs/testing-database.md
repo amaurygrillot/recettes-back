@@ -34,6 +34,10 @@ Consequences:
   start.
 - `ddl-auto=update` also runs against it, so a test run can alter the development schema.
 
+**In CI the problem does not exist** (since 2026-12-07): the GitHub Actions workflow starts a throwaway PostgreSQL on the
+same `localhost:5432/postgres`, empty at every run, so the configuration above is used unchanged and nothing is left
+behind. See [continuous-integration.md](continuous-integration.md). What follows is about development machines.
+
 ## Why it is this way
 
 There is no Docker on the development machine, so Testcontainers is not an option, and nothing better was set up in its

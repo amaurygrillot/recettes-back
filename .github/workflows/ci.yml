@@ -1,0 +1,75 @@
+# Builds and tests every pull request, and every push to the long-lived branches.
+# The required status check on develop, staging and master is the job below, "build-and-test".
+# Why and how: docs/continuous-integration.md
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, staging, master]
+  push:
+    branches: [develop, staging, master]
+
+# On a pull request, a new push cancels the run it makes obsolete. Pushes to the long-lived branches
+# are never cancelled: every commit that lands there keeps its own result.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Read-only token: this workflow never writes to the repository.
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # A throwaway PostgreSQL for the run. The application and the tests read the same
+    # spring.datasource.url (localhost:5432/postgres) as on a development machine.
+    services:
+      postgres:
+        # Pinned by digest like the actions; updated by hand (Dependabot does not see service images).
+        image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+        env:
+          POSTGRES_USER: recettes
+          POSTGRES_PASSWORD: recettes-ci
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U recettes"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DB_USERNAME: recettes
+      DB_PASSWORD: recettes-ci
+      # Placeholders only: application.properties needs them to resolve, no test sends a real e-mail.
+      MAIL_USERNAME: ci@example.invalid
+      MAIL_PASSWORD: unused
+
+    steps:
+      # Actions are pinned to a full commit SHA (a tag can be moved); Dependabot keeps them current.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # verify runs the tests and the JaCoCo gate (90 % of lines), which fails the build below it.
+      - name: Build, test and check coverage
+        run: ./mvnw --batch-mode --no-transfer-progress verify
+
+      - name: Keep the coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jacoco-report
+          path: target/site/jacoco/
+          if-no-files-found: ignore
+          retention-days: 14
