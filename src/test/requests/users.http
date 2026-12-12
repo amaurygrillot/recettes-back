@@ -366,8 +366,8 @@ Content-Type: application/json
 %}
 
 ### 17. Update while carrying a token from BEFORE the last restart -> 401 Unauthorized
-### RsaKeyConfig mints a fresh key pair in memory at every startup, so every token in
-### circulation is invalidated by a restart. A present-but-broken token is rejected rather than
+### Without JWT_PRIVATE_KEY, RsaKeyConfig makes a new key pair at every startup, so a restart
+### invalidates every token (docs/jwt-signing-key.md). A present-but-broken token is rejected rather than
 ### silently downgraded to anonymous: a caller who thinks they are authenticated and is not
 ### should be told. Paste a stale token below to see it.
 ### (POST /auth/**, POST /users/create and PUT /users/reinit-password are the exception - on
