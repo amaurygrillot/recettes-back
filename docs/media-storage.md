@@ -261,7 +261,7 @@ sentence are deliberate:
   account starts it from an empty window. The total-bytes quota listed under the deferred gaps, if it is ever built,
   should decide separately whether admins are exempt from it: a rate cap and a disk quota guard different things.
 
-It is **in memory**, like the RSA key pair in `RsaKeyConfig`: a restart forgives everyone, and a second instance would
+It is **in memory**: a restart forgives everyone, and a second instance would
 double the effective limit. Both are accepted on a single-instance deployment, and the fix for both is the same shared
 store — not worth it before there is a second instance, and a limit that is sometimes enforced still bounds a disk that
 was otherwise unbounded. Counters for accounts whose windows have drained are dropped once the map passes a threshold;

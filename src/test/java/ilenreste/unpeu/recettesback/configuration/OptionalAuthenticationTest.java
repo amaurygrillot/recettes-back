@@ -87,8 +87,8 @@ class OptionalAuthenticationTest {
     /**
      * The lockout regression, and the reason CREDENTIAL_ENDPOINTS exists.
      * <p>
-     * RsaKeyConfig mints a fresh key pair at every startup, so every restart invalidates every token
-     * in circulation. An SPA whose interceptor attaches its stored token to all requests would be
+     * Tokens expire after an hour, and all of them die at once when the signing key changes
+     * (RsaKeyConfig). An SPA whose interceptor attaches its stored token to all requests would be
      * 401'd on login itself and could never obtain a fresh one - the only escape being to clear
      * browser storage by hand. Asserting 200 rather than "not 401" is what makes this meaningful:
      * with the exception removed, this returns 401 from the filter, which is indistinguishable by

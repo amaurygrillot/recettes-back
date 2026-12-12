@@ -226,10 +226,10 @@ this class declare a bean or wire something?** If not, it is not configuration:
 
 The API is a stateless resource server that also issues its own JWTs (self-contained auth, no external IdP):
 
-1. `RsaKeyConfig` generates a fresh 2048-bit RSA `KeyPair` **in memory at application startup** (not persisted, not
-   loaded from config). `JwtIssuerConfig` builds the `JwtEncoder`/`JwtDecoder` beans from that key pair. Consequence:
-   tokens do not survive an app restart, and a multi-instance deployment would need a shared/fixed key since each
-   instance would otherwise mint incompatible keys.
+1. `RsaKeyConfig` loads the RSA key from `JWT_PRIVATE_KEY`, so that tokens survive a restart on a server. Without it (a
+   development machine, the tests) it generates one **in memory at application startup**, and tokens die with the
+   process. A configured key it cannot use stops the startup. `JwtIssuerConfig` builds the `JwtEncoder`/`JwtDecoder`
+   beans from that key pair. See [docs/jwt-signing-key.md](docs/jwt-signing-key.md).
 2. `POST /auth/login` (`AuthenticationController`) authenticates via Spring Security's `AuthenticationManager`
    (backed by `DatabaseUserDetailsService` + `BCryptPasswordEncoder`, wired in `SecurityBeansConfig`), then hand-builds
    a JWT with `issuer=self`, a `userId` claim, and a `roles` claim (list of role names without the `ROLE_` prefix).
@@ -247,7 +247,7 @@ The API is a stateless resource server that also issues its own JWTs (self-conta
    **Add a new public route in `authorizeHttpRequests` only** (and `security: []` on its operation in `openapi.yaml`).
 5. `JwtAuthenticationFilter.CREDENTIAL_ENDPOINTS` is the one exception, and it is small and stable
    (`POST /auth/**`, `POST /users/create`, `PUT /users/reinit-password`). On those, a broken token is *ignored* rather
-   than rejected — otherwise, since `RsaKeyConfig` invalidates every token in circulation at each restart, a client
+   than rejected — otherwise, since tokens expire and a change of signing key (`RsaKeyConfig`) invalidates them all, a client
    that still attaches its stale token could never reach the endpoints that would give it a new one. Do not "simplify"
    this list away; `OptionalAuthenticationTest` guards it.
 6. An explicit `AuthenticationEntryPoint` is **required**, not decorative. With rejection handed to the filter chain and

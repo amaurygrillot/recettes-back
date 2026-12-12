@@ -168,7 +168,7 @@ could read it only by knowing its URL, and the API never gives it that URL: the 
 site with a private per-user image has on a shared computer.
 
 `Vary: Authorization` was **considered and not chosen**. It would make the cache entry specific to the token that
-fetched it, and a token lives about an hour (and dies at every restart): the cache would be useless at every new token,
+fetched it, and a token lives about an hour: the cache would be useless at every new token,
 which is precisely when it matters (the front re-reads the same photos after each login). It would also protect
 nothing the URL does not already protect, because a different token for the *same* user is the common case and a
 different *user* never has the URL.

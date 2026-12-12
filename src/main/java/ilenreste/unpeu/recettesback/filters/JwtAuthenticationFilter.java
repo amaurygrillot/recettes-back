@@ -61,9 +61,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
      * On these, a broken token is ignored rather than rejected.
      * <p>
      * Rejecting them for holding a broken one is a deadlock, and not a
-     * hypothetical one: {@code RsaKeyConfig} generates the RSA key pair in
-     * memory at every startup, so every restart invalidates every token in
-     * circulation. An SPA whose HTTP interceptor attaches its stored token to
+     * hypothetical one: a token expires after an hour, and all of them die at
+     * once when the signing key changes ({@code RsaKeyConfig}). An SPA whose HTTP interceptor attaches its stored token to
      * all requests would then be 401'd on {@code POST /auth/login} itself,
      * before the controller ever runs, and could never obtain a fresh token —
      * the only escape being to clear browser storage by hand.

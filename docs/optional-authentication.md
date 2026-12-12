@@ -72,8 +72,9 @@ private static final List<RequestMatcher> CREDENTIAL_ENDPOINTS = List.of(
 ```
 
 These are the routes whose entire purpose is to *obtain* a working credential, and rejecting them for holding a broken
-one is a deadlock. The scenario is not hypothetical: `RsaKeyConfig` generates the RSA key pair in memory at every
-startup, so **every restart invalidates every token in circulation**. A browser client that attaches its stored token to
+one is a deadlock. The scenario is not hypothetical: a token expires after an hour, and **changing the signing
+key invalidates every token in circulation** (at every restart when none is configured, see
+[jwt-signing-key.md](jwt-signing-key.md)). A browser client that attaches its stored token to
 all requests — the default shape of an SPA HTTP interceptor — would then be 401'd by the filter on `POST
 /auth/login` itself, before `AuthenticationController` ever runs, and could never obtain a fresh token. The only escape
 is clearing browser storage by hand. `PUT /users/reinit-password` is worse still: a dead session is precisely *why*

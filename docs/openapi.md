@@ -97,7 +97,8 @@ nowhere else, never in `JwtAuthenticationFilter`; with springdoc off they simply
 `OpenApiConfig` is only loaded when springdoc is on, so nothing reads the YAML at startup otherwise.
 
 The committed `openapi.yaml` is the artifact whatever the switch says. Swagger UI's **Authorize** takes the token from
-`POST /auth/login` (the raw body, no `Bearer ` prefix). Tokens die at every restart (`RsaKeyConfig`), so the UI is not set
+`POST /auth/login` (the raw body, no `Bearer ` prefix). On a development machine tokens die at every restart
+([jwt-signing-key.md](jwt-signing-key.md)), so the UI is not set
 to remember one across reloads: a remembered token would keep showing "Authorized" while every call answered 401.
 
 ### Spring Boot 4.1 and Jackson 3
