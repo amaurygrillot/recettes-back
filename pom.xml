@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.1</version>
+        <version>4.1.3</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>ilenreste.unpeu</groupId>
@@ -29,9 +29,6 @@
     <properties>
         <java.version>25</java.version>
         <spring-ai.version>2.0.1</spring-ai.version>
-        <!-- Newer than the versions the Spring Boot BOM manages; see docs/openapi.md#dependency-upgrades. -->
-        <postgresql.version>42.7.14</postgresql.version>
-        <lombok.version>1.18.48</lombok.version>
         <!-- Not managed by the Spring Boot BOM; the latest stable. Test scope only: docs/recipe-list-cover.md#the-rule-is-a-test-not-only-a-javadoc. -->
         <archunit.version>1.5.1</archunit.version>
     </properties>
