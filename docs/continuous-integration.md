@@ -9,7 +9,7 @@ copy of this document for its specifics.
 |---|---|---|
 | `feature/*`, `fix/*`… | The work in progress | Pull request into `develop`; CI runs on it |
 | `develop` | Integration, **the default branch** | CI only, no environment |
-| `staging` | The recette (acceptance) environment | Pull request `develop → staging`; deployed to the recette (to come) |
+| `staging` | The recette (acceptance) environment | Pull request `develop → staging`; deployed to the recette |
 | `master` | Production | Nothing is deployed before the security audit; then with a manual approval |
 
 - Work starts from `develop` and goes back into it through a pull request, never by a direct push.
@@ -52,9 +52,18 @@ Choices worth knowing:
 
 ## Branch protection
 
-`master`, `staging` and `develop` are protected by a GitHub ruleset: changes only through a pull request, the
-`build-and-test` and `image` checks green and up to date with the target branch, no force push, no deletion. There is no
-required review: on a solo project it would only be approved by its own author.
+Two GitHub rulesets protect the long-lived branches: changes only through a pull request, the `build-and-test` and
+`image` checks green, no force push, no deletion. There is no required review: on a solo project it would only be
+approved by its own author.
+
+They differ on one point, whether the branch being merged must be **up to date with its target**:
+
+- **`develop`** ("Integration branch"): yes. Two changes that pass separately can fail together, and this is where they
+  meet.
+- **`staging` and `master`** ("Promotion branches"): no. Each promotion leaves a merge commit that the branch below does
+  not have, so the next one was always "out of date" and needed an empty pull request back into `develop` first. What
+  this gives up: a fix made directly on one of these branches is not tested again with a promotion that crosses it, so
+  merge it back into `develop` before the next promotion, as a hotfix must be anyway.
 
 ## Dependabot
 
