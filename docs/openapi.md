@@ -107,12 +107,12 @@ The upgrade was a precondition: the generator's Boot 4 / Jackson 3 support (`use
 
 | Dependency | Version | Note |
 |---|---|---|
-| Spring Boot | 4.1.1 | latest 4.1.x; 4.2.0-M2 is a milestone |
+| Spring Boot | 4.1.3 | latest 4.1.x; brings Tomcat 11.0.27 (11.0.24 had four critical CVEs). 4.2.0 is out but held back: one integration test fails on it (`problemResponsesCarryTheRequestUriAsTheirInstance`) |
 | Spring AI | 2.0.1 | already the latest GA; 2.1.0-M1 is a milestone and was held back |
 | springdoc-openapi | 3.1.1 | built against Boot 4.1 |
 | openapi-generator-maven-plugin | 7.26.0 | |
-| PostgreSQL driver | 42.7.14 | newer than Boot's managed 42.7.13, overridden through `postgresql.version` |
-| Lombok | 1.18.48 | newer than Boot's managed 1.18.46, overridden through `lombok.version` |
+| PostgreSQL driver | 42.7.14 | managed by Boot since 4.1.3 |
+| Lombok | 1.18.48 | managed by Boot since 4.1.3 |
 | Maven (wrapper) | 3.9.16 | |
 | JaCoCo | 0.8.15 | already the latest |
 | maven-antrun-plugin | 3.2.0 | only runs the `strip-generated-media-type-conditions` step |

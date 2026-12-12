@@ -50,8 +50,9 @@ The `image` job of `.github/workflows/ci.yml` runs after `build-and-test`, on ev
 3. **only on a push to `staging` or `master`**, logs in to `ghcr.io` with the workflow's own token and publishes
    `ghcr.io/amaurygrillot/recettes-back:sha-<commit>` (what a deployment and a rollback name) and `:<branch>`.
 
-The package is **private** (the default on ghcr.io): the server will pull it with a read-only token. `image` is a
-required status check, like `build-and-test`.
+The package is **public**: anyone can pull it without an account. That is accepted (December 2026): it is built from a
+public repository, so it shows nothing the code does not, and it must therefore **never contain a secret**; the server
+gives those to the container at run time. `image` is a required status check, like `build-and-test`.
 
 ## Deployed automatically to the recette
 
