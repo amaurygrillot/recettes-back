@@ -55,20 +55,23 @@ The package is **public**: anyone can pull it without an account. That is accept
 public repository, so it shows nothing the code does not, and it must therefore **never contain a secret**; the server
 gives those to the container at run time. `image` is a required status check, like `build-and-test`.
 
-## Deployed automatically to the recette
+## Deployed automatically: the recette, then production
 
-A push to `staging` runs a third job, **`deploy`**, once `image` has published: it runs
+A push to `staging` runs a third job, **`deploy`**, once `image` has published, against the recette; a push to `master`
+runs it against production, **once you approve it** on GitHub (the job waits, its page has a *Review deployments*
+button). It runs
 `deploy.sh back sha-<commit>` on the server, which pulls that image, starts it, checks the application answers
 through the front end and puts the previous version back if not. The job fails when the deployment does, and its log
 holds `deploy.sh`'s, the service's last lines included.
 
 - The runner joins the Tailscale network with **no stored Tailscale secret**: the job's OIDC token (signed by GitHub,
-  naming this repository and the `staging` environment, valid minutes) is traded for an ephemeral node tagged `tag:ci`,
+  naming this repository and the environment, valid minutes) is traded for an ephemeral node tagged `tag:ci`,
   which the tailnet policy lets reach the server's SSH port and nothing else.
-- It logs in as **`deploy`**, an account that can run one command, which only accepts a service and a commit tag.
-- Its SSH key and the server's address and host keys are in the **`staging` environment** of this repository
-  (secret `DEPLOY_SSH_KEY`; variables `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS`, `TS_OAUTH_CLIENT_ID`, `TS_AUDIENCE`), which
-  only the `staging` branch may use.
+- It logs in as **`deploy`**, an account that can run one command, which only accepts a service and a commit tag. The
+  key it logs in with decides the environment: the recette's key cannot deploy to production.
+- That key and the server's address and host keys are in the GitHub **environment** of the same name, `staging` or
+  `production` (secret `DEPLOY_SSH_KEY`; variables `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS`, `TS_OAUTH_CLIENT_ID`,
+  `TS_AUDIENCE`), which only its branch may use; `production` also requires your approval.
 
-`deploy` is not a required check: it runs after the merge, on `staging` only. The whole chain, its setup and its
-limits are in `recettes-infra`'s `docs/staging.md`.
+`deploy` is not a required check: it runs after the merge, on `staging` and `master` only. The whole chain, its setup
+and its limits are in `recettes-infra`'s `docs/environments.md`.

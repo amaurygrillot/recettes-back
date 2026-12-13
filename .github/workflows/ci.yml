@@ -162,19 +162,21 @@ jobs:
             docker push "${IMAGE}:${tag}"
           done
 
-  # Only a push to staging: deploys the image just published to the recette. The runner joins the tailnet with its
-  # own OIDC token (no Tailscale secret stored here) and reaches the server's deploy account, which can run
-  # deploy.sh and nothing else. Why and how: docs/deployment-images.md and recettes-infra's docs/staging.md.
+  # Only a push to staging or master: deploys the image just published to the recette or, once approved, to production.
+  # The runner joins the tailnet with its own OIDC token (no Tailscale secret stored here) and reaches the server's
+  # deploy account, whose key decides the environment and which can run deploy.sh and nothing else.
+  # Why and how: docs/deployment-images.md and recettes-infra's docs/environments.md.
   deploy:
     needs: image
-    if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/master')
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The secrets and variables below live in this environment, which only the staging branch may use.
-    environment: staging
-    # One deployment at a time, never cancelled half-way.
+    # The secrets and variables below live in this environment, which only its branch may use. production's makes the
+    # job wait for an approval on GitHub.
+    environment: ${{ github.ref_name == 'staging' && 'staging' || 'production' }}
+    # One deployment at a time per environment, never cancelled half-way.
     concurrency:
-      group: deploy-staging
+      group: deploy-${{ github.ref_name }}
       cancel-in-progress: false
     permissions:
       id-token: write # the OIDC token traded for an ephemeral Tailscale node tagged tag:ci
