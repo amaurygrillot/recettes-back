@@ -388,8 +388,8 @@ It is asserted over real HTTP instead, in
 ## A rejected token now carries a body
 
 `JwtAuthenticationFilter` wrote `response.setStatus(SC_UNAUTHORIZED)` by hand, with no content type and no entity. That
-made the single most common auth failure — an expired token, which is routine, since `RsaKeyConfig` invalidates every
-token in circulation at each restart — the one error in the API with nothing to parse, while every other 401 and 403
+made the single most common auth failure — an expired token, which is routine, since tokens
+last an hour — the one error in the API with nothing to parse, while every other 401 and 403
 came back as `problem+json`. An SPA has to recognise exactly that case to trigger a silent re-login.
 
 The filter now calls `ProblemDetailErrorResponder.commence`, which is why that class is a `@Component` rather than
