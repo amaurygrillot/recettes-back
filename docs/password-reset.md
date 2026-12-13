@@ -14,8 +14,9 @@ truth for who may reach what.
 
 They also appear in `JwtAuthenticationFilter.CREDENTIAL_ENDPOINTS`, but for a different reason and with a different
 meaning: not "skip the filter here" but "on this route, never *reject* a broken token". A dead session is precisely why
-someone is on the password-reset screen, and `RsaKeyConfig` invalidates every token in circulation at every restart —
-so a client still attaching its stale token must not be locked out of the very endpoints that would give it a new one.
+someone is on the password-reset screen, and tokens expire or die with the signing key
+([jwt-signing-key.md](jwt-signing-key.md)), so a client still attaching its stale token must not be locked out of the
+very endpoints that would give it a new one.
 See [optional-authentication.md](optional-authentication.md).
 
 ## Why the token isn't a JWT

@@ -34,8 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * past {@link #EVICTION_THRESHOLD}.
  *
  * <h2>In memory, and what that means</h2>
- * The counters live in this instance's heap, like the RSA key pair in
- * {@code RsaKeyConfig}. Consequences, both accepted deliberately on a
+ * The counters live in this instance's heap. Consequences, both accepted deliberately on a
  * single-instance deployment: a restart forgives everyone, and a second instance
  * would double the effective limit. The fix for both is the same shared store
  * (Redis, or a {@code media} count query) and neither is worth it before there is
