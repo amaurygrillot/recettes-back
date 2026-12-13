@@ -212,8 +212,8 @@ already shipped a bug.
 
 ## Migration note
 
-There is no migration tool (`ddl-auto=update`, no Flyway — see
-[recipes-domain-model.md](recipes-domain-model.md#still-open-after-implementation)). Hibernate will add the
+When this shipped there was no migration tool (`ddl-auto=update`, no Flyway; Flyway came in December 2026, see
+[database-migrations.md](database-migrations.md)). Hibernate will add the
 `category_type` column and the `categories_relation` table, but it **will not populate them**:
 
 - `category_type` is `NOT NULL` with a default of `MAIN` in the entity, which covers *new* rows only. Existing rows on

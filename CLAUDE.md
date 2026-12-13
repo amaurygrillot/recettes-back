@@ -137,11 +137,13 @@ the scenario.
 ### Local database
 
 The app expects PostgreSQL reachable at the URL/credentials in
-[application.properties](src/main/resources/application.properties). `spring.jpa.hibernate.ddl-auto=update` means
-Hibernate creates/updates the schema automatically from the JPA entities — there are no migration scripts (no
-Flyway/Liquibase). Update mode only ever *adds*, so a change it cannot express — renaming a column, narrowing a type —
-needs SQL run by hand; those scripts live in `docs/sql/`, next to the document explaining the change, and each says at
-its top when it has to be run. A `USER` row must exist in the `roles` table for `POST /users/create` to succeed
+[application.properties](src/main/resources/application.properties). **Flyway owns the schema**: every change to it is a
+new `src/main/resources/db/migration/V<n>__<what>.sql`, applied once, in order, at startup, and a released one is never
+edited. Hibernate only *validates* (`ddl-auto=validate`): an entity that needs a column no migration created stops the
+startup. So **a change to an entity that touches the database comes with its migration**, in the same pull request; the
+CI builds a fresh database from the migrations at every run, which is what proves them. A database that existed before
+Flyway needs a one-time baseline (`SPRING_FLYWAY_BASELINE_ON_MIGRATE=true` for one start). The rules and the reasoning
+are in [docs/database-migrations.md](docs/database-migrations.md); `docs/sql/` holds the hand-run scripts of before. A `USER` row must exist in the `roles` table for `POST /users/create` to succeed
 (`UserService.createUser` looks it up by name and assigns it to every new user; it does not create the role itself).
 
 ### Local secrets (`.env`)
