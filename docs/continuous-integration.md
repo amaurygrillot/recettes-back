@@ -10,7 +10,7 @@ copy of this document for its specifics.
 | `feature/*`, `fix/*`… | The work in progress | Pull request into `develop`; CI runs on it |
 | `develop` | Integration, **the default branch** | CI only, no environment |
 | `staging` | The recette (acceptance) environment | Pull request `develop → staging`; deployed to the recette |
-| `master` | Production | Nothing is deployed before the security audit; then with a manual approval |
+| `master` | Production | Pull request `staging → master`; deployed to production once you approve it (Tailscale only until the security audit) |
 
 - Work starts from `develop` and goes back into it through a pull request, never by a direct push.
 - `develop → staging → master` are promotions: a pull request whose content was already checked one level below.
@@ -28,8 +28,8 @@ runs on every pull request into the three long-lived branches and every push to 
 which generates the `*Api` interfaces, compiles, runs every test and applies the JaCoCo gate (90 % of lines). The
 coverage report is kept as an artifact of the run for 14 days.
 
-After a push to `staging`, a third job, **`deploy`**, puts the image it has just published on the recette
-([deployment-images.md](deployment-images.md#deployed-automatically-to-the-recette)).
+After a push to `staging` or `master`, a third job, **`deploy`**, puts the image it has just published on the recette,
+or on production once you approve it ([deployment-images.md](deployment-images.md#deployed-automatically-the-recette-then-production)).
 
 **The tests get their own PostgreSQL.** A `postgres` service container is started for the run on `localhost:5432`,
 database `postgres`, which is exactly what `application.properties` points to, so no test configuration differs from a
