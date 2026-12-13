@@ -1,0 +1,37 @@
+# Weekly update pull requests into develop, grouped so that a week is one or two pull requests,
+# not twenty. Security updates are separate: Dependabot opens those as soon as an advisory lands.
+# Why: docs/continuous-integration.md
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      maven-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      github-actions:
+        patterns: ['*']
+
+  # The base images of the Dockerfile, pinned by digest: a rebuilt base (a security fix in the JRE, Node or Caddy) is
+  # a new digest, proposed here like any other update.
+  - package-ecosystem: docker
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      docker-base-images:
+        patterns: ['*']

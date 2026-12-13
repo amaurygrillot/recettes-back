@@ -74,6 +74,14 @@ write it down in `docs/` rather than only in a commit message or chat, and keep 
 changes. This file (`CLAUDE.md`) stays focused on operational guidance for working in the codebase;
 `docs/` is for the "why" behind the product and the architecture.
 
+### Git
+
+Ask before committing or pushing. **`develop` is the default branch**: a feature branch starts from `develop` and goes
+back into it through a pull request; `staging` (the recette) and `master` (production) only receive promotions by pull
+request. The three are protected (pull request and green `build-and-test` and `image` checks required), so never commit
+to them directly. The model and the CI (which runs `./mvnw verify` against a throwaway PostgreSQL) are described in
+[docs/continuous-integration.md](docs/continuous-integration.md).
+
 ## Commands
 
 All commands use the Maven Wrapper (`mvnw.cmd` on Windows, `./mvnw` in a POSIX shell).
@@ -129,11 +137,13 @@ the scenario.
 ### Local database
 
 The app expects PostgreSQL reachable at the URL/credentials in
-[application.properties](src/main/resources/application.properties). `spring.jpa.hibernate.ddl-auto=update` means
-Hibernate creates/updates the schema automatically from the JPA entities — there are no migration scripts (no
-Flyway/Liquibase). Update mode only ever *adds*, so a change it cannot express — renaming a column, narrowing a type —
-needs SQL run by hand; those scripts live in `docs/sql/`, next to the document explaining the change, and each says at
-its top when it has to be run. A `USER` row must exist in the `roles` table for `POST /users/create` to succeed
+[application.properties](src/main/resources/application.properties). **Flyway owns the schema**: every change to it is a
+new `src/main/resources/db/migration/V<n>__<what>.sql`, applied once, in order, at startup, and a released one is never
+edited. Hibernate only *validates* (`ddl-auto=validate`): an entity that needs a column no migration created stops the
+startup. So **a change to an entity that touches the database comes with its migration**, in the same pull request; the
+CI builds a fresh database from the migrations at every run, which is what proves them. A database that existed before
+Flyway needs a one-time baseline (`SPRING_FLYWAY_BASELINE_ON_MIGRATE=true` for one start). The rules and the reasoning
+are in [docs/database-migrations.md](docs/database-migrations.md); `docs/sql/` holds the hand-run scripts of before. A `USER` row must exist in the `roles` table for `POST /users/create` to succeed
 (`UserService.createUser` looks it up by name and assigns it to every new user; it does not create the role itself).
 
 ### Local secrets (`.env`)
@@ -218,10 +228,10 @@ this class declare a bean or wire something?** If not, it is not configuration:
 
 The API is a stateless resource server that also issues its own JWTs (self-contained auth, no external IdP):
 
-1. `RsaKeyConfig` generates a fresh 2048-bit RSA `KeyPair` **in memory at application startup** (not persisted, not
-   loaded from config). `JwtIssuerConfig` builds the `JwtEncoder`/`JwtDecoder` beans from that key pair. Consequence:
-   tokens do not survive an app restart, and a multi-instance deployment would need a shared/fixed key since each
-   instance would otherwise mint incompatible keys.
+1. `RsaKeyConfig` loads the RSA key from `JWT_PRIVATE_KEY`, so that tokens survive a restart on a server. Without it (a
+   development machine, the tests) it generates one **in memory at application startup**, and tokens die with the
+   process. A configured key it cannot use stops the startup. `JwtIssuerConfig` builds the `JwtEncoder`/`JwtDecoder`
+   beans from that key pair. See [docs/jwt-signing-key.md](docs/jwt-signing-key.md).
 2. `POST /auth/login` (`AuthenticationController`) authenticates via Spring Security's `AuthenticationManager`
    (backed by `DatabaseUserDetailsService` + `BCryptPasswordEncoder`, wired in `SecurityBeansConfig`), then hand-builds
    a JWT with `issuer=self`, a `userId` claim, and a `roles` claim (list of role names without the `ROLE_` prefix).
@@ -239,7 +249,7 @@ The API is a stateless resource server that also issues its own JWTs (self-conta
    **Add a new public route in `authorizeHttpRequests` only** (and `security: []` on its operation in `openapi.yaml`).
 5. `JwtAuthenticationFilter.CREDENTIAL_ENDPOINTS` is the one exception, and it is small and stable
    (`POST /auth/**`, `POST /users/create`, `PUT /users/reinit-password`). On those, a broken token is *ignored* rather
-   than rejected — otherwise, since `RsaKeyConfig` invalidates every token in circulation at each restart, a client
+   than rejected — otherwise, since tokens expire and a change of signing key (`RsaKeyConfig`) invalidates them all, a client
    that still attaches its stale token could never reach the endpoints that would give it a new one. Do not "simplify"
    this list away; `OptionalAuthenticationTest` guards it.
 6. An explicit `AuthenticationEntryPoint` is **required**, not decorative. With rejection handed to the filter chain and

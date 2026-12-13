@@ -1,0 +1,8 @@
+# Only what the build needs reaches the Docker daemon. Above all, .env (database and mail passwords) must never end up
+# in an image layer.
+*
+!.mvn/
+!mvnw
+!pom.xml
+!src/main/
+!lombok.config

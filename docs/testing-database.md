@@ -32,7 +32,12 @@ Consequences:
 - That cleanup is a safety net, not isolation. A run killed between the insert and the `@AfterEach` leaves a stray
   account behind, and `ReferenceDataSeeder` writes reference data into the development database on every context
   start.
-- `ddl-auto=update` also runs against it, so a test run can alter the development schema.
+- Flyway also runs against it, so the migrations of a branch are applied to the development database by its first
+  test run, before the branch is merged ([database-migrations.md](database-migrations.md)).
+
+**In CI the problem does not exist** (since 2026-12-07): the GitHub Actions workflow starts a throwaway PostgreSQL on the
+same `localhost:5432/postgres`, empty at every run, so the configuration above is used unchanged and nothing is left
+behind. See [continuous-integration.md](continuous-integration.md). What follows is about development machines.
 
 ## Why it is this way
 
@@ -64,7 +69,7 @@ avoid for the persistence tests.
 ## To study when this is picked up
 
 - Whether `ReferenceDataSeeder` should run against the test database (it must: tests assume the `USER` role exists).
-- How a fresh test database gets its schema (`ddl-auto=update` on first run is enough today; there are no migrations).
+- How a fresh test database gets its schema: Flyway builds it, as in CI ([database-migrations.md](database-migrations.md)).
 - Whether `@DataJpaTest` classes can instead roll back, and `@SpringBootTest` ones keep manual cleanup.
 - CI: how the database is provisioned there.
 - Update `CLAUDE.md` (Testing and Local database sections) once the decision is made.

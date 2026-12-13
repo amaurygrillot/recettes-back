@@ -159,7 +159,9 @@ class McpEndpointTest {
     @Test
     void recipeLifecycleThroughTools() {
         String token = account.bearerToken(restTemplate);
-        String categoryId = call("list_categories", "{}", token).get(0).get("id").asString();
+        // Its own category: the seeder leaves categories empty, so an empty database (CI) has none to borrow.
+        String categoryId = call("create_category",
+                "{\"category\":{\"name\":\"mcp-category-" + UUID.randomUUID() + "\"}}", token).get("id").asString();
         String ingredientName = "mcp-test-" + UUID.randomUUID().toString().substring(0, 8);
         String ingredientId = call("create_ingredient", "{\"ingredient\":{\"name\":\"" + ingredientName + "\"}}", token)
                 .get("id").asString();
@@ -201,6 +203,7 @@ class McpEndpointTest {
                 callRaw("delete_recipe", "{\"id\":\"" + recipeId + "\"}", token);
             }
             ingredientsRepository.deleteById(ingredientId);
+            callRaw("delete_category", "{\"id\":\"" + categoryId + "\"}", token);
         }
         assertThat(callRaw("get_recipe", "{\"id\":\"" + recipeId + "\"}", token)).contains("\"isError\":true");
     }
