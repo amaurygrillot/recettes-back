@@ -74,8 +74,8 @@ class UserCreationIntegrationTest {
 
     /**
      * The 254 characters the request now accepts have to fit the column, or a long address passes
-     * validation and fails at commit as a 500. {@code ddl-auto=update} never narrows or widens a
-     * column, so the width is read from the live schema rather than assumed from the entity.
+     * validation and fails at commit as a 500. Hibernate's validation does not compare widths, so
+     * the width is read from the live schema rather than assumed from the entity.
      */
     @Test
     void createUser_storesAnEmailOfTheMaximumLength() {

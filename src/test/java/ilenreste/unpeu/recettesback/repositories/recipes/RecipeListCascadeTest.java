@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * "Deleting a recipe removes it from every list. Deleting a list deletes its entries, never the recipes."
  * <p>
  * Proved against the real database, not against the mapping: the cascade is an {@code ON DELETE CASCADE}
- * on the foreign keys, so what is under test is the constraint {@code ddl-auto=update} actually created,
+ * on the foreign keys, so what is under test is the constraint the migrations actually created,
  * and no persistence-context state can stand in for it. Each delete is flushed before anything is read back.
  */
 @DataJpaTest

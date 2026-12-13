@@ -968,7 +968,8 @@ empty — those are product choices, not defaults.
 
 Separately, and **out of scope here**: `ddl-auto=update` with no migration tool is going to hurt on the VPS. It cannot
 drop or rename anything, it silently skips changes it cannot make, and nothing records what a given database has had
-applied. Adding Flyway deserves its own session before the first real deployment.
+applied. Adding Flyway deserves its own session before the first real deployment. *(Done in December 2026:
+[database-migrations.md](database-migrations.md).)*
 
 ## Testing
 
@@ -1032,9 +1033,8 @@ set or a size. `assertThat(response.steps()).extracting(Step::instruction).conta
 - **No per-user upload quota.** `totalBytesUploadedBy` exists and is not called. See
   [media-storage.md](media-storage.md).
 - **No rate limiting** anywhere, which is the gap `password-reset.md` already recorded.
-- **`ddl-auto=update` with no migration tool.** Unchanged by this work and still the thing most likely to hurt on the
-  VPS: it cannot drop or rename anything, it silently skips changes it cannot make, and nothing records what a given
-  database has had applied. Adding Flyway deserves its own session before the first real deployment.
+- ~~**`ddl-auto=update` with no migration tool.**~~ Resolved in December 2026: Flyway owns the schema and Hibernate
+  only validates it ([database-migrations.md](database-migrations.md)).
 - **Three pre-existing defects in the users mapping** — `user_roles` mapped both as a `@ManyToMany` join table and as
   an entity, `RoleEntity`'s self-referential `roles` collection, and `RolesRepository`/`UserRolesRepository` declaring
   `UUID` id types for `String`-id entities. All out of scope here, all load-bearing for anything creating users or
