@@ -1,8 +1,12 @@
 package ilenreste.unpeu.recettesback.support;
 
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 
 import java.util.UUID;
 
@@ -30,6 +34,32 @@ public final class HttpTestSupport {
             headers.set(HttpHeaders.AUTHORIZATION, authorization);
         }
         return new HttpEntity<>(json, headers);
+    }
+
+    /**
+     * A {@code multipart/form-data} body with one part named {@code file}, the way a browser uploads a picture,
+     * optionally bearing an {@code Authorization} header. The filename and the declared type are the client's claims,
+     * which the server must ignore, so the tests choose them.
+     */
+    public static HttpEntity<MultiValueMap<String, Object>> fileUpload(byte[] content, String filename,
+                                                                       MediaType declaredType, String authorization) {
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        Resource part = new ByteArrayResource(content) {
+            @Override
+            public String getFilename() {
+                return filename;
+            }
+        };
+        HttpHeaders partHeaders = new HttpHeaders();
+        partHeaders.setContentType(declaredType);
+        body.add("file", new HttpEntity<>(part, partHeaders));
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        if (authorization != null) {
+            headers.set(HttpHeaders.AUTHORIZATION, authorization);
+        }
+        return new HttpEntity<>(body, headers);
     }
 
     /**

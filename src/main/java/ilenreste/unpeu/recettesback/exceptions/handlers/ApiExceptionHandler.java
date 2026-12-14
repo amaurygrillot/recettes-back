@@ -11,6 +11,7 @@ import ilenreste.unpeu.recettesback.exceptions.ResourceConflictException;
 import ilenreste.unpeu.recettesback.exceptions.ResourceNotFoundException;
 import ilenreste.unpeu.recettesback.exceptions.RetryableException;
 import ilenreste.unpeu.recettesback.exceptions.ServiceOverloadedException;
+import ilenreste.unpeu.recettesback.exceptions.StorageQuotaExceededException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.core.Ordered;
@@ -33,6 +34,7 @@ import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import java.io.UncheckedIOException;
+import java.net.URI;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
@@ -178,7 +180,14 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(RecipeListConflictException.class)
     ResponseEntity<ProblemDetail> handleRecipeListConflict(RecipeListConflictException exception) {
         log.info("Recipe list rule refused the request ({}): {}", exception.conflict(), exception.getMessage());
-        return problem(exception.conflict(), exception.getMessage());
+        return problem(exception.conflict().type(), exception.conflict().title(), exception.getMessage());
+    }
+
+    /** The member's pictures fill their quota: a 409 with a {@code type} of its own, like the recipe list ones. */
+    @ExceptionHandler(StorageQuotaExceededException.class)
+    ResponseEntity<ProblemDetail> handleStorageQuota(StorageQuotaExceededException exception) {
+        log.info("Storage quota refused an upload: {}", exception.getMessage());
+        return problem(StorageQuotaExceededException.TYPE, StorageQuotaExceededException.TITLE, exception.getMessage());
     }
 
     @ExceptionHandler(ForbiddenOperationException.class)
@@ -345,11 +354,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(status).body(ProblemDetail.forStatusAndDetail(status, detail));
     }
 
-    /** A 409 whose {@code type} and {@code title} say which of the recipe list conflicts it is. */
-    private ResponseEntity<ProblemDetail> problem(RecipeListConflict conflict, String detail) {
+    /** A 409 whose {@code type} and {@code title} say which conflict it is, for a client to switch on. */
+    private ResponseEntity<ProblemDetail> problem(URI type, String title, String detail) {
         ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, detail);
-        body.setType(conflict.type());
-        body.setTitle(conflict.title());
+        body.setType(type);
+        body.setTitle(title);
         return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
     }
 }

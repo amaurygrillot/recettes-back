@@ -2,8 +2,11 @@ package ilenreste.unpeu.recettesback.services.media;
 
 import ilenreste.unpeu.recettesback.support.MovableClock;
 import ilenreste.unpeu.recettesback.exceptions.RateLimitExceededException;
+import ilenreste.unpeu.recettesback.exceptions.ServiceOverloadedException;
 import ilenreste.unpeu.recettesback.properties.MediaProperties;
 import org.junit.jupiter.api.Test;
+
+import org.springframework.util.unit.DataSize;
 
 import java.nio.file.Path;
 import java.time.Duration;
@@ -19,13 +22,30 @@ class UploadRateLimiterTest {
 
     private static final Duration WINDOW = Duration.ofMinutes(10);
     private static final int LIMIT = 3;
+    private static final int GLOBAL_LIMIT = 5;
 
     private final MovableClock clock = new MovableClock();
     private final UploadRateLimiter limiter = new UploadRateLimiter(properties(), clock);
 
     private MediaProperties properties() {
         return new MediaProperties(Path.of("target", "test-media"), 8000, 40_000_000L,
-                2000, 640, 0.85f, 4, Duration.ofSeconds(10), LIMIT, WINDOW);
+                2000, 640, 0.85f, 4, Duration.ofSeconds(10), LIMIT, WINDOW,
+                GLOBAL_LIMIT, Duration.ofHours(1), DataSize.ofMegabytes(500), Duration.ofHours(24), Duration.ofHours(1));
+    }
+
+    @Test
+    void theCapacityOfEveryAccountTogether_isA503_withTheWaitUntilTheOldestUploadLeaves() {
+        for (int upload = 0; upload < GLOBAL_LIMIT; upload++) {
+            limiter.requireCapacity();
+            clock.advanceBy(Duration.ofMinutes(1));
+        }
+
+        assertThatThrownBy(limiter::requireCapacity)
+                .isInstanceOfSatisfying(ServiceOverloadedException.class, refusal -> {
+                    // The first of the five was five minutes ago: 55 of the 60 minutes remain on it.
+                    assertThat(refusal.retryAfter()).isEqualTo(Duration.ofMinutes(55));
+                    assertThat(refusal.getMessage()).contains("Try again in 3300 seconds");
+                });
     }
 
     @Test
