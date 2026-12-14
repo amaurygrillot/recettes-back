@@ -3,14 +3,12 @@ package ilenreste.unpeu.recettesback.controllers.users;
 import ilenreste.unpeu.recettesback.api.AuthenticationApi;
 import ilenreste.unpeu.recettesback.models.auth.AuthenticationRequest;
 import ilenreste.unpeu.recettesback.models.auth.ReinitPasswordRequest;
-import ilenreste.unpeu.recettesback.models.auth.ReinitPasswordRequest;
 import ilenreste.unpeu.recettesback.models.users.CustomUserDetails;
+import ilenreste.unpeu.recettesback.services.users.LoginService;
 import ilenreste.unpeu.recettesback.services.users.PasswordResetService;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -30,14 +28,14 @@ import java.time.Instant;
 @RestController
 public class AuthenticationController implements AuthenticationApi {
 
-    private final AuthenticationManager authenticationManager;
+    private final LoginService loginService;
     private final JwtEncoder jwtEncoder;
     private final PasswordResetService passwordResetService;
 
-    public AuthenticationController(AuthenticationManager authenticationManager,
+    public AuthenticationController(LoginService loginService,
                                     JwtEncoder jwtEncoder,
                                     PasswordResetService passwordResetService) {
-        this.authenticationManager = authenticationManager;
+        this.loginService = loginService;
         this.jwtEncoder = jwtEncoder;
         this.passwordResetService = passwordResetService;
     }
@@ -45,9 +43,7 @@ public class AuthenticationController implements AuthenticationApi {
     @Override
     public ResponseEntity<String> login(AuthenticationRequest request) {
 
-        Authentication auth = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.username(), request.password())
-        );
+        Authentication auth = loginService.authenticate(request.username(), request.password());
 
         CustomUserDetails userDetails = (CustomUserDetails) auth.getPrincipal();
 

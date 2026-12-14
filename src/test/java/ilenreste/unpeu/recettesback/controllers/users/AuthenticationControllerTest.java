@@ -6,7 +6,7 @@ import ilenreste.unpeu.recettesback.services.users.PasswordResetService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
-import org.springframework.security.authentication.AuthenticationManager;
+import ilenreste.unpeu.recettesback.services.users.LoginService;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -28,17 +28,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AuthenticationControllerTest {
 
     private PasswordResetService passwordResetService;
-    private AuthenticationManager authenticationManager;
+    private LoginService loginService;
     private JwtEncoder jwtEncoder;
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         passwordResetService = mock(PasswordResetService.class);
-        authenticationManager = mock(AuthenticationManager.class);
+        loginService = mock(LoginService.class);
         jwtEncoder = mock(JwtEncoder.class);
         AuthenticationController controller = new AuthenticationController(
-                authenticationManager, jwtEncoder, passwordResetService
+                loginService, jwtEncoder, passwordResetService
         );
         // The controller no longer maps exceptions itself; the global advice does.
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
@@ -63,7 +63,7 @@ class AuthenticationControllerTest {
     @Test
     void login_returnsToken_whenCredentialsAreValid() throws Exception {
         Authentication auth = mockAuthentication("user-1", true, true);
-        when(authenticationManager.authenticate(any())).thenReturn(auth);
+        when(loginService.authenticate(any(), any())).thenReturn(auth);
         Jwt jwt = mock(Jwt.class);
         when(jwt.getTokenValue()).thenReturn("signed-jwt-token");
         when(jwtEncoder.encode(any())).thenReturn(jwt);
@@ -80,7 +80,7 @@ class AuthenticationControllerTest {
     @Test
     void login_returns401_whenUserIsDisabled() throws Exception {
         Authentication auth = mockAuthentication("user-1", true, false);
-        when(authenticationManager.authenticate(any())).thenReturn(auth);
+        when(loginService.authenticate(any(), any())).thenReturn(auth);
 
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -95,7 +95,7 @@ class AuthenticationControllerTest {
     @Test
     void login_returns401_whenAuthenticationIsNotAuthenticated() throws Exception {
         Authentication auth = mockAuthentication("user-1", false, true);
-        when(authenticationManager.authenticate(any())).thenReturn(auth);
+        when(loginService.authenticate(any(), any())).thenReturn(auth);
 
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -110,7 +110,7 @@ class AuthenticationControllerTest {
     @Test
     void login_returns500_whenPrincipalHasNoId() throws Exception {
         Authentication auth = mockAuthentication(null, true, true);
-        when(authenticationManager.authenticate(any())).thenReturn(auth);
+        when(loginService.authenticate(any(), any())).thenReturn(auth);
 
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
