@@ -14,6 +14,10 @@
 ### that is a different flow: PUT /users/reinit-password, where the emailed one-time token is the
 ### proof instead. It lives in password-reset.http, with its own deliberately uninformative error
 ### handling, and it does not go through UpdateUserRequest at all.
+###
+### Registration is rate limited: 3 attempts per client address an hour, refused ones (409)
+### included; a body that fails validation (400) is not counted. The 4th answers 429 with
+### Retry-After - request 4d. See docs/rate-limiting.md; restart a local server to start again.
 
 @baseUrl = http://localhost:8080
 @username = jane
@@ -141,6 +145,25 @@ Content-Type: application/json
 > {%
     client.test("Returns 400 for a 255-character email", function () {
         client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
+### 4d. A fourth registration from this address within the hour -> 429 Too Many Requests
+### 1, 2 and 4b were counted (the 409 of #2 too, so taken names cannot be probed at full speed);
+### 3, 4 and 4c were not, being refused by validation first. Retry-After says when to come back.
+POST {{baseUrl}}/users/create
+Content-Type: application/json
+
+{
+  "username": "{{longUsername}}-3",
+  "password": "{{password}}",
+  "email": "another-{{longUsername}}@example.com"
+}
+
+> {%
+    client.test("Returns 429 with Retry-After", function () {
+        client.assert(response.status === 429, "Expected 429 but got " + response.status);
+        client.assert(response.headers.valueOf("Retry-After") !== null, "Expected a Retry-After header");
     });
 %}
 

@@ -45,16 +45,18 @@ public class UserService {
     private final UserRolesRepository userRolesRepository;
     private final PasswordEncoder passwordEncoder;
     private final UserMapper mapper;
+    private final AuthenticationRateLimiter rateLimiter;
 
     public UserService(
             UsersRepository usersRepository, RolesRepository rolesRepository, UserRolesRepository userRolesRepository,
-            PasswordEncoder passwordEncoder, UserMapper mapper
+            PasswordEncoder passwordEncoder, UserMapper mapper, AuthenticationRateLimiter rateLimiter
     ) {
         this.usersRepository = usersRepository;
         this.rolesRepository = rolesRepository;
         this.userRolesRepository = userRolesRepository;
         this.passwordEncoder = passwordEncoder;
         this.mapper = mapper;
+        this.rateLimiter = rateLimiter;
     }
 
     /**
@@ -67,9 +69,13 @@ public class UserService {
      * @throws ResourceConflictException if the username is taken, as a 409 rather
      *                                   than letting the unique constraint surface
      *                                   as an opaque failure
+     * @throws ilenreste.unpeu.recettesback.exceptions.RateLimitExceededException (429) too many registrations
+     *                                   from this address. Checked first, so that the 409s cannot be used to
+     *                                   enumerate taken usernames and e-mails at full speed either
      */
     @Transactional
     public UserResponse createUser(CreateUserRequest request) {
+        rateLimiter.requireRegistrationPermit();
         if (usersRepository.existsByUsername(request.username())) {
             log.info("Refusing to create an account: the username is already taken");
             throw new ResourceConflictException("Username already exists");
