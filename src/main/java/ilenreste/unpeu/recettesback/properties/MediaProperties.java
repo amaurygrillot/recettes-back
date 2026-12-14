@@ -1,6 +1,7 @@
 package ilenreste.unpeu.recettesback.properties;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.util.unit.DataSize;
 
 import java.nio.file.Path;
 import java.time.Duration;
@@ -42,6 +43,17 @@ import java.time.Duration;
  *                                which one user can consume disk, which is the half of the
  *                                problem a single request cannot see
  * @param uploadLimitWindow       the rolling window {@code uploadLimit} is counted over
+ * @param globalUploadLimit       how many uploads all ordinary accounts together may make inside
+ *                                {@code globalUploadLimitWindow}: what bounds the disk when one person
+ *                                spreads uploads over many accounts. Beyond it, 503: the server is at
+ *                                capacity, nobody in particular is at fault
+ * @param globalUploadLimitWindow the rolling window {@code globalUploadLimit} is counted over
+ * @param storageQuota            the total size of the pictures one member may keep, summed over the
+ *                                stored full-size images. Beyond it, a typed 409
+ * @param orphanRetention         how long a picture uploaded and attached to nothing is kept before the
+ *                                purge deletes it: long enough for a form left open, short enough that
+ *                                an abandoned upload stops counting against its uploader's quota
+ * @param orphanPurgeInterval     how often the purge runs
  */
 @ConfigurationProperties(prefix = "app.media")
 public record MediaProperties(
@@ -54,6 +66,11 @@ public record MediaProperties(
         int maxConcurrentProcessing,
         Duration processingTimeout,
         int uploadLimit,
-        Duration uploadLimitWindow
+        Duration uploadLimitWindow,
+        int globalUploadLimit,
+        Duration globalUploadLimitWindow,
+        DataSize storageQuota,
+        Duration orphanRetention,
+        Duration orphanPurgeInterval
 ) {
 }

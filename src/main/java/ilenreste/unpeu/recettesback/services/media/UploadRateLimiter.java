@@ -2,6 +2,7 @@ package ilenreste.unpeu.recettesback.services.media;
 
 import ilenreste.unpeu.recettesback.exceptions.RateLimitExceededException;
 import ilenreste.unpeu.recettesback.exceptions.RetryableException;
+import ilenreste.unpeu.recettesback.exceptions.ServiceOverloadedException;
 import ilenreste.unpeu.recettesback.properties.MediaProperties;
 import ilenreste.unpeu.recettesback.ratelimit.SlidingWindowLimiter;
 import lombok.extern.log4j.Log4j2;
@@ -24,19 +25,27 @@ import java.time.Clock;
  * flows; this class only decides what the key is (the uploader) and what the
  * refusal says.
  * <p>
- * It is also not a quota. It bounds the <em>rate</em>, so a determined uploader
- * can still fill a disk slowly; see {@code docs/media-storage.md}.
+ * Two limits: one per account, and one over every ordinary account together
+ * ({@link #requireCapacity}), which is what bounds the disk when one person spreads
+ * uploads over many accounts. Neither is a quota: they bound the <em>rate</em>;
+ * the total is {@code MediaService}'s quota. See {@code docs/media-storage.md}.
  */
 @Log4j2
 @Component
 public class UploadRateLimiter {
 
+    /** The one key of the global limit. */
+    private static final String ALL_ACCOUNTS = "*";
+
     private final MediaProperties properties;
     private final SlidingWindowLimiter uploadsByUser;
+    private final SlidingWindowLimiter allUploads;
 
     public UploadRateLimiter(MediaProperties properties, Clock clock) {
         this.properties = properties;
         this.uploadsByUser = new SlidingWindowLimiter(properties.uploadLimit(), properties.uploadLimitWindow(), clock);
+        this.allUploads = new SlidingWindowLimiter(properties.globalUploadLimit(), properties.globalUploadLimitWindow(),
+                clock);
     }
 
     /**
@@ -59,6 +68,25 @@ public class UploadRateLimiter {
                     wait);
         });
         log.debug("Upload permitted for user {}", userId);
+    }
+
+    /**
+     * Counts one upload against the allowance of every ordinary account together. Called <em>after</em> the
+     * account's own limit and quota, so that an account refused by either spends nothing of everybody else's.
+     *
+     * @throws ServiceOverloadedException (503) if the allowance is spent: the server is at capacity, which is not
+     *                                    this caller's fault, with the wait until the oldest counted upload leaves
+     *                                    the window
+     */
+    public void requireCapacity() {
+        allUploads.tryAcquire(ALL_ACCOUNTS).ifPresent(wait -> {
+            log.warn("Refusing an upload: {} uploads already in the last {} from all accounts",
+                    properties.globalUploadLimit(), properties.globalUploadLimitWindow());
+            throw new ServiceOverloadedException(
+                    "The server has received too many pictures recently. Try again in %d seconds."
+                            .formatted(RetryableException.wholeSeconds(wait)),
+                    wait);
+        });
     }
 
     /**

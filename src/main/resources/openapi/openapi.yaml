@@ -764,6 +764,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '408':
           $ref: '#/components/responses/RequestTimeout'
+        '409':
+          $ref: '#/components/responses/StorageQuotaExceeded'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -1539,7 +1541,10 @@ paths:
 
 
         Rate limited per account (`app.media.upload-limit` uploads per `app.media.upload-limit-window`, answering 429
-        with `Retry-After` beyond it). Admins are not limited.
+        with `Retry-After` beyond it), limited in total per account (`app.media.storage-quota`, a typed 409 beyond it),
+        and limited over every account together (`app.media.global-upload-limit` per hour, a 503 with `Retry-After`
+        beyond it). Admins are limited by none of the three. A picture referenced by nothing is deleted after
+        `app.media.orphan-retention` (24 hours): reference it soon after uploading it.
       security:
         - bearerAuth: []
       x-required-role: USER
@@ -1577,6 +1582,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '408':
           $ref: '#/components/responses/RequestTimeout'
+        '409':
+          $ref: '#/components/responses/StorageQuotaExceeded'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -1737,6 +1744,15 @@ components:
             $ref: '#/components/schemas/ProblemDetail'
     Conflict:
       description: The request conflicts with existing state, such as a duplicate name or a row that is still in use.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    StorageQuotaExceeded:
+      description: >-
+        The caller's pictures already fill their storage quota (`app.media.storage-quota`, 500 MB). The problem's
+        `type` is `urn:recettes:problem:storage-quota-exceeded`. Removing pictures from recipes frees them within a day,
+        once the orphan purge has run. Admins have no quota.
       content:
         application/problem+json:
           schema:

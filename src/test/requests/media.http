@@ -361,3 +361,37 @@ Content-Type: application/json
         client.assert(response.status === 415, "Expected 415 but got " + response.status);
     });
 %}
+
+### 17. Upload past this account's storage quota -> 409 Conflict, problem type
+### urn:recettes:problem:storage-quota-exceeded
+### Not scriptable at the default 500 MB. Start the server with APP_MEDIA_STORAGEQUOTA=1B, run
+### request #2 once (it fills the quota), then this one. An admin has no quota: log in as one
+### and it answers 201. MediaQuotaIntegrationTest covers it automatically.
+POST {{baseUrl}}/media
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=boundary
+
+--boundary
+Content-Disposition: form-data; name="file"; filename="sample.jpg"
+Content-Type: image/jpeg
+
+< ./sample.jpg
+--boundary--
+
+> {%
+    client.test("Returns 409 with the quota problem type", function () {
+        client.assert(response.status === 409, "Expected 409 but got " + response.status);
+        client.assert(response.body.type === "urn:recettes:problem:storage-quota-exceeded",
+            "Expected the storage quota problem type");
+    });
+%}
+
+### 18. Too many uploads from every account together -> 503 Service Unavailable with Retry-After
+### Not scriptable as is: start the server with APP_MEDIA_GLOBALUPLOADLIMIT=1, run request #2 as
+### one member, then as another. Covered by MediaServiceTest.
+
+### 19. An upload referenced by nothing is deleted after a day
+### The orphan purge runs every app.media.orphan-purge-interval (1 h) and deletes what has been
+### referenced by nothing for app.media.orphan-retention (24 h): GET /media/{id} on such an id
+### then answers 404. To see it locally, start with APP_MEDIA_ORPHANRETENTION=1m and
+### APP_MEDIA_ORPHANPURGEINTERVAL=2m, upload with #2, reference it nowhere, wait, then run #3.
