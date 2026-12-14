@@ -18,7 +18,7 @@ API — there is no second deployable.
   The MCP server is the owner's tool for managing the library, not a public API, so it is stricter than REST, where
   recipe reads are public. One URL rule is enough because the rule is the same for every tool; it would not be if
   some tools were meant for ordinary users, since they all share `/mcp` and a URL matcher cannot tell them apart. The
-  account must hold the `ADMIN` role *when the token is minted*, so grant it (see `app.bootstrap.admin-username`) and
+  account must hold the `ADMIN` role *when the token is minted*, so grant it ([admin-role.md](admin-role.md)) and
   log in again. Tokens come from `POST /auth/login` and die at each restart unless
   `JWT_PRIVATE_KEY` is set ([jwt-signing-key.md](jwt-signing-key.md)).
 - **Tools delegate to the services**, like the controllers, and so inherit every rule unchanged — above all "you may edit
