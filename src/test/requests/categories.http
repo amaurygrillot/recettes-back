@@ -5,8 +5,7 @@
 ###
 ### Categories are the taxonomy that drives navigation: reads are public, every write is
 ### admin-only. Requests 1-2 set up the token. You need an account with the ADMIN role -
-### set app.bootstrap.admin-username to an existing username and restart, or insert the
-### user_roles row by hand.
+### promote it by hand, once, with the SQL statement in docs/admin-role.md.
 ###
 ### Unlike tags, categories form a HIERARCHY. Every category has exactly one row in
 ### categories_relation: a subcategory's row points at its direct parent category, a main
