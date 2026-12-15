@@ -10,6 +10,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.MemoryCacheImageInputStream;
+import org.springframework.util.unit.DataSize;
+
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -35,7 +37,7 @@ class ImageReencoderTest {
     private final MediaProperties properties = new MediaProperties(
             Path.of("target", "test-media"), 8000, 40_000_000L,
             MAX_STORED_EDGE, THUMBNAIL_EDGE, 0.85f, 4, Duration.ofSeconds(10),
-            20, Duration.ofMinutes(10));
+            20, Duration.ofMinutes(10), 300, Duration.ofHours(1), DataSize.ofMegabytes(500), Duration.ofHours(24), Duration.ofHours(1));
 
     private final ImageReencoder reencoder = new ImageReencoder(properties);
 

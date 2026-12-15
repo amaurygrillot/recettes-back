@@ -18,15 +18,17 @@ public class PasswordResetService {
     private final PasswordResetTokenService tokenService;
     private final MailService mailService;
     private final UserService userService;
+    private final AuthenticationRateLimiter rateLimiter;
 
     public PasswordResetService(
             UsersRepository usersRepository, PasswordResetTokenService tokenService,
-            MailService mailService, UserService userService
+            MailService mailService, UserService userService, AuthenticationRateLimiter rateLimiter
     ) {
         this.usersRepository = usersRepository;
         this.tokenService = tokenService;
         this.mailService = mailService;
         this.userService = userService;
+        this.rateLimiter = rateLimiter;
     }
 
     /**
@@ -34,8 +36,14 @@ public class PasswordResetService {
      * observable when the email is not registered, and never throws for that
      * case: the caller must respond identically either way, otherwise the
      * endpoint becomes an oracle for discovering registered email addresses.
+     * <p>
+     * Limited per client address and per e-mail address typed, before the lookup: the limit applies to an unknown
+     * address exactly as to a registered one, so the {@code 429} is no oracle either.
+     *
+     * @throws ilenreste.unpeu.recettesback.exceptions.RateLimitExceededException (429) too many requests
      */
     public void requestReset(String email) {
+        rateLimiter.requireResetRequestPermit(email);
         usersRepository.findByEmail(email).ifPresent(user -> {
             String token = tokenService.issueToken(user);
             mailService.sendPasswordResetEmail(user.getEmail(), token);
@@ -64,6 +72,8 @@ public class PasswordResetService {
      */
     @Transactional
     public void resetPassword(ResetPasswordRequest request) {
+        // Before the token is looked at: it is what a guesser would be guessing.
+        rateLimiter.requireResetApplicationPermit();
         UserEntity user = usersRepository.findByEmail(request.email())
                 .orElseThrow(() -> new PasswordResetFailedException("Invalid password reset request"));
 

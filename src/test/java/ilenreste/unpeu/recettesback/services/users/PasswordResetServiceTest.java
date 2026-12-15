@@ -1,5 +1,6 @@
 package ilenreste.unpeu.recettesback.services.users;
 
+import ilenreste.unpeu.recettesback.exceptions.RateLimitExceededException;
 import ilenreste.unpeu.recettesback.exceptions.PasswordResetFailedException;
 import ilenreste.unpeu.recettesback.entities.users.UserEntity;
 import ilenreste.unpeu.recettesback.models.users.requests.ResetPasswordRequest;
@@ -12,6 +13,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Duration;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
@@ -28,12 +30,38 @@ class PasswordResetServiceTest {
     private MailService mailService;
     @Mock
     private UserService userService;
+    @Mock
+    private AuthenticationRateLimiter rateLimiter;
 
     private PasswordResetService passwordResetService;
 
     @BeforeEach
     void setUp() {
-        passwordResetService = new PasswordResetService(usersRepository, tokenService, mailService, userService);
+        passwordResetService = new PasswordResetService(usersRepository, tokenService, mailService, userService,
+                rateLimiter);
+    }
+
+    @Test
+    void requestReset_looksNothingUpAndSendsNothing_whenRateLimited() {
+        doThrow(new RateLimitExceededException("Too many attempts.", Duration.ofMinutes(5)))
+                .when(rateLimiter).requireResetRequestPermit("jane@example.com");
+
+        assertThatThrownBy(() -> passwordResetService.requestReset("jane@example.com"))
+                .isInstanceOf(RateLimitExceededException.class);
+
+        verifyNoInteractions(usersRepository, tokenService, mailService);
+    }
+
+    @Test
+    void resetPassword_checksNoToken_whenRateLimited() {
+        doThrow(new RateLimitExceededException("Too many attempts.", Duration.ofMinutes(5)))
+                .when(rateLimiter).requireResetApplicationPermit();
+
+        assertThatThrownBy(() -> passwordResetService.resetPassword(
+                new ResetPasswordRequest("jane@example.com", "token", "NewPassword123")))
+                .isInstanceOf(RateLimitExceededException.class);
+
+        verifyNoInteractions(usersRepository, tokenService, userService);
     }
 
     @Test

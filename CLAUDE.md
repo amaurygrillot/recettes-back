@@ -27,7 +27,8 @@ In particular, avoid collapsing every error into 400/500 — pick the code that 
 - `403 Forbidden` — authenticated but not allowed to perform the action (e.g. a disabled account, wrong role).
 - `400 Bad Request` — reserved for malformed/invalid input (validation failures).
 - `429 Too Many Requests` — the request is fine but *this caller* has made too many of them (`POST /media` is rate
-  limited per account, admins excepted). Distinct from `503`, which says the *server* is momentarily at capacity; both carry
+  limited per account, admins excepted; logging in, registering and the password-reset flow per client address, see
+  [docs/rate-limiting.md](docs/rate-limiting.md)). Distinct from `503`, which says the *server* is momentarily at capacity; both carry
   `Retry-After`.
 - `500 Internal Server Error` — reserved for unexpected/unhandled failures, not for expected business-rule rejections.
 
@@ -201,14 +202,16 @@ their only caller.
 `configuration`, `properties`, `bootstrap`, `filters` and `exceptions` are **not** split by domain. They are
 cross-cutting — `SecurityFilterConfig` is not a recipes class or a users class, and `ResourceNotFoundException` is
 thrown by every domain. Splitting *them* that way would produce single-class packages that answer no question. Four of
-the five are flat; `exceptions` has one sub-package, for the reason below.
+the five are flat; `exceptions` has one sub-package, for the reason below. `ratelimit` (`SlidingWindowLimiter`, the
+counting behind every rate limit) and `validation` (custom constraints) are cross-cutting in the same way: tools, not
+domains, used by the services of several domains.
 
 Each of those five holds one kind of thing, and `configuration` is the one that attracts strays. The test is **does
 this class declare a bean or wire something?** If not, it is not configuration:
 
 - `configuration` — `@Configuration` classes and nothing else: `SecurityFilterConfig`, `SecurityBeansConfig`,
-  `RsaKeyConfig`, `JwtIssuerConfig`, `CorsConfig`, `JpaAuditingConfig`, `OpenApiConfig`, `TimeConfig`. The last one's only bean is the `Clock`:
-  anything reasoning about a *window* of time (`UploadRateLimiter`) injects it, because a test that cannot move the
+  `RsaKeyConfig`, `JwtIssuerConfig`, `CorsConfig`, `JpaAuditingConfig`, `OpenApiConfig`, `SchedulingConfig` (`@EnableScheduling`, for the orphan media purge), `TimeConfig`. The last one's only bean is the `Clock`:
+  anything reasoning about a *window* of time (`UploadRateLimiter`, `AuthenticationRateLimiter`) injects it, because a test that cannot move the
   clock can only assert a window by waiting it out.
 - `properties` — `@ConfigurationProperties` records. Bound data, no logic, no beans; picked up by the
   `@ConfigurationPropertiesScan` on the application class. Not `models`, which is for the types — records *and* enums,
@@ -232,7 +235,8 @@ The API is a stateless resource server that also issues its own JWTs (self-conta
    development machine, the tests) it generates one **in memory at application startup**, and tokens die with the
    process. A configured key it cannot use stops the startup. `JwtIssuerConfig` builds the `JwtEncoder`/`JwtDecoder`
    beans from that key pair. See [docs/jwt-signing-key.md](docs/jwt-signing-key.md).
-2. `POST /auth/login` (`AuthenticationController`) authenticates via Spring Security's `AuthenticationManager`
+2. `POST /auth/login` (`AuthenticationController`) authenticates through `LoginService` — which checks the
+   login limits of `AuthenticationRateLimiter` first — via Spring Security's `AuthenticationManager`
    (backed by `DatabaseUserDetailsService` + `BCryptPasswordEncoder`, wired in `SecurityBeansConfig`), then hand-builds
    a JWT with `issuer=self`, a `userId` claim, and a `roles` claim (list of role names without the `ROLE_` prefix).
 3. Every other request is authenticated by `JwtAuthenticationFilter`, added before

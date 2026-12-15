@@ -6,6 +6,7 @@ import ilenreste.unpeu.recettesback.exceptions.ForbiddenOperationException;
 import ilenreste.unpeu.recettesback.exceptions.InvalidInputException;
 import ilenreste.unpeu.recettesback.exceptions.ResourceNotFoundException;
 import ilenreste.unpeu.recettesback.exceptions.ServiceOverloadedException;
+import ilenreste.unpeu.recettesback.exceptions.StorageQuotaExceededException;
 import ilenreste.unpeu.recettesback.mappers.media.MediaMapper;
 import ilenreste.unpeu.recettesback.models.media.MediaType;
 import ilenreste.unpeu.recettesback.models.media.MediaVariant;
@@ -14,6 +15,7 @@ import ilenreste.unpeu.recettesback.repositories.media.MediaRepository;
 import ilenreste.unpeu.recettesback.services.users.CurrentUserService;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.core.io.Resource;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -24,7 +26,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
@@ -40,9 +44,10 @@ import java.util.stream.Collectors;
  * <ol>
  *   <li><strong>Size</strong> — enforced by the servlet container before a byte
  *       reaches this class ({@code spring.servlet.multipart.max-file-size}).</li>
- *   <li><strong>Rate</strong> — how many uploads this account has already made in
- *       the last few minutes, in {@link UploadRateLimiter}; admins are exempt. The only gate that
- *       looks at anything beyond the one file in hand, and therefore the only one
+ *   <li><strong>Rate, quota, capacity</strong> — how many uploads this account has made in the last few
+ *       minutes ({@link UploadRateLimiter}, 429), how much it already stores (the quota, 409), and how many
+ *       uploads every account together has made in the last hour (503); admins are exempt from all three.
+ *       The only gates that look at anything beyond the one file in hand, and therefore the only ones
  *       that can see a thousand perfectly valid uploads filling a disk.</li>
  *   <li><strong>Format</strong> — by magic bytes only. The declared
  *       {@code Content-Type} and the filename are both attacker-controlled and
@@ -134,14 +139,18 @@ public class MediaService {
      * by the same rate limit and decode under the same pool.
      *
      * @throws ilenreste.unpeu.recettesback.exceptions.RateLimitExceededException (429) the account's allowance is spent
+     * @throws StorageQuotaExceededException                                       (409) the account's pictures already
+     *                                                                             fill its quota
      * @throws InvalidInputException                                               (400) no file, not an allowed
      *                                                                             image, undecodable or too large
-     * @throws ServiceOverloadedException                                          (503) the decode pool is full
+     * @throws ServiceOverloadedException                                          (503) the decode pool is full, or
+     *                                                                             every account together has uploaded
+     *                                                                             too much in the last hour
      */
     public StoredImage intake(MultipartFile file) {
         // First, and before the bytes are read into the heap: a refusal here must be the cheapest
         // thing this method can do, or the limit protecting the disk becomes a way to spend memory.
-        enforceRateLimit();
+        enforceUploadLimits();
 
         byte[] content = readFully(file);
         ImageFormat format = ImageFormat.detect(content)
@@ -330,8 +339,8 @@ public class MediaService {
      * with the media id: the hook runs after the commit, so nothing it does may fail a request that has committed, and a
      * failure on the first file must not keep the second from being tried.
      * <p>
-     * Only for a row nothing else references, which is true of a list's own photo and of nothing else: nothing accepts
-     * its id as a recipe's picture or an ingredient's icon.
+     * Only for a row nothing else references: a list's own photo, which nothing accepts as a recipe's picture or an
+     * ingredient's icon, and an orphan, which nothing references by definition.
      *
      * @throws IllegalStateException if no transaction is active, which is a bug in the caller
      */
@@ -445,20 +454,89 @@ public class MediaService {
     }
 
     /**
-     * Counts the upload against the caller's allowance - unless the caller is an admin, who has none.
+     * The account's rate, then its quota, then everybody's capacity - unless the caller is an admin, who has none of
+     * the three.
      * <p>
-     * The limit exists to stop an ordinary account filling the disk. An admin can already do far worse than
+     * The limits exist to stop ordinary accounts filling the disk. An admin can already do far worse than
      * upload fast, and is the one who seeds or migrates a library of images in bulk, which is exactly the
      * traffic a per-account cap would refuse. The identity is still resolved first, so an anonymous caller
      * gets the same 403 as before whatever the role check would have said.
+     * <p>
+     * The order is what keeps one account from spending everybody's capacity: an upload refused for this account's
+     * own rate or quota never reaches the global count.
      */
-    private void enforceRateLimit() {
+    private void enforceUploadLimits() {
         String uploaderId = uploaderId();
         if (currentUserService.isAdmin()) {
             log.debug("Upload from admin {} is not rate limited", uploaderId);
             return;
         }
         rateLimiter.requirePermit(uploaderId);
+        enforceQuota(uploaderId);
+        rateLimiter.requireCapacity();
+    }
+
+    /**
+     * Refuses an upload once the account's stored pictures reach its quota. Checked before the new file is read, so it
+     * cannot know that file's size: the last upload accepted may overshoot the quota by one picture, a few megabytes
+     * at most after re-encoding, which is the price of refusing before anything is decoded. Two uploads racing on one
+     * account may both pass the same way; the rate limit bounds how many.
+     * <p>
+     * The sum is of the full-size images ({@code media.size_bytes}); the thumbnails add about a tenth. A picture
+     * removed from a recipe stops counting once the orphan purge has deleted it, within {@code orphan-retention}.
+     */
+    private void enforceQuota(String uploaderId) {
+        long stored = mediaRepository.totalBytesUploadedBy(uploaderId);
+        long quota = properties.storageQuota().toBytes();
+        if (stored >= quota) {
+            log.warn("Refusing an upload from user {}: {} bytes stored, the quota is {}", uploaderId, stored, quota);
+            throw new StorageQuotaExceededException(properties.storageQuota());
+        }
+    }
+
+    /**
+     * Deletes every picture attached to nothing and uploaded before {@code threshold}, each in a transaction of its own
+     * and its files after that commit ({@link #deleteAfterCommit}), so that one failure leaves the others to go and no
+     * row is ever left pointing at a deleted file. Here rather than in the scheduler that calls it, because reading
+     * {@code media} rows by anything but the public lookups is this class's privilege (see
+     * {@code MediaPrivacyArchitectureTest}).
+     * <p>
+     * A picture attached between the query and its delete is kept: every reference to {@code media} is a foreign key,
+     * so the delete fails, rolls back, and deletes no file.
+     *
+     * @return how many were deleted
+     */
+    public int purgeOrphansUploadedBefore(Instant threshold) {
+        List<MediaEntity> orphans = transactions.execute(status -> mediaRepository.findOrphans(threshold));
+        if (orphans == null || orphans.isEmpty()) {
+            log.debug("No orphan media uploaded before {}", threshold);
+            return 0;
+        }
+        log.info("Purging {} orphan media uploaded before {}", orphans.size(), threshold);
+        int deleted = 0;
+        for (MediaEntity orphan : orphans) {
+            if (deleteOrphan(orphan)) {
+                deleted++;
+            }
+        }
+        log.info("Purged {} of {} orphan media", deleted, orphans.size());
+        return deleted;
+    }
+
+    private boolean deleteOrphan(MediaEntity orphan) {
+        try {
+            transactions.executeWithoutResult(status -> {
+                deleteAfterCommit(orphan);
+                // Flushed inside the work, so that a reference attached since the query fails here, where the
+                // rollback is certain and the files are not touched.
+                mediaRepository.flush();
+            });
+            return true;
+        } catch (DataAccessException stillReferenced) {
+            log.info("Kept media {}: it was attached while the purge ran ({})", orphan.getId(),
+                    stillReferenced.getClass().getSimpleName());
+            return false;
+        }
     }
 
     /**
