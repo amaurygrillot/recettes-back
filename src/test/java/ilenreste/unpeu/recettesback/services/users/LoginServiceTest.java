@@ -1,6 +1,9 @@
 package ilenreste.unpeu.recettesback.services.users;
 
+import ilenreste.unpeu.recettesback.entities.users.UserEntity;
+import ilenreste.unpeu.recettesback.exceptions.AccountPendingApprovalException;
 import ilenreste.unpeu.recettesback.exceptions.RateLimitExceededException;
+import ilenreste.unpeu.recettesback.models.users.CustomUserDetails;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -33,6 +36,24 @@ class LoginServiceTest {
 
         verify(rateLimiter).requireLoginPermit("jane");
         verify(rateLimiter).recordLoginSuccess("jane");
+        verify(rateLimiter, never()).recordLoginFailure(any());
+    }
+
+    @Test
+    void theRightPassword_forAnAccountWaitingForApproval_isRefusedWithItsOwnException() {
+        UserEntity waiting = new UserEntity();
+        waiting.setId("waiting-id");
+        waiting.setUsername("jane");
+        waiting.setPassword("hash");
+        waiting.setEnabled(true);
+        Authentication authenticated = mock(Authentication.class);
+        when(authenticated.getPrincipal()).thenReturn(new CustomUserDetails(waiting));
+        when(authenticationManager.authenticate(any())).thenReturn(authenticated);
+
+        assertThatThrownBy(() -> loginService.authenticate("jane", "Password123"))
+                .isInstanceOf(AccountPendingApprovalException.class);
+
+        // The password was right: not a failure towards the limit.
         verify(rateLimiter, never()).recordLoginFailure(any());
     }
 

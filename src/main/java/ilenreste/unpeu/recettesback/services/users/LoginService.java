@@ -1,5 +1,7 @@
 package ilenreste.unpeu.recettesback.services.users;
 
+import ilenreste.unpeu.recettesback.exceptions.AccountPendingApprovalException;
+import ilenreste.unpeu.recettesback.models.users.CustomUserDetails;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -31,6 +33,8 @@ public class LoginService {
      *                                                                             {@link AuthenticationRateLimiter}
      * @throws AuthenticationException                                             (401) unknown username, wrong
      *                                                                             password or disabled account
+     * @throws AccountPendingApprovalException                                     (403) the password is right, but
+     *                                                                             the account waits for approval
      */
     public Authentication authenticate(String username, String password) {
         rateLimiter.requireLoginPermit(username);
@@ -38,11 +42,23 @@ public class LoginService {
             Authentication authentication = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(username, password));
             rateLimiter.recordLoginSuccess(username);
+            requireApproved(authentication);
             return authentication;
         } catch (AuthenticationException failure) {
             log.info("Login refused: {}", failure.getClass().getSimpleName());
             rateLimiter.recordLoginFailure(username);
             throw failure;
+        }
+    }
+
+    /**
+     * Checked <em>after</em> the password, unlike {@code enabled}, which Spring Security checks before it: telling a
+     * waiting account apart is only safe once the caller has proved they own it.
+     */
+    private static void requireApproved(Authentication authentication) {
+        if (authentication.getPrincipal() instanceof CustomUserDetails user && !user.isApproved()) {
+            log.info("Login refused: account {} waits for approval", user.getId());
+            throw new AccountPendingApprovalException();
         }
     }
 }

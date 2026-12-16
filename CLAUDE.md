@@ -239,6 +239,9 @@ The API is a stateless resource server that also issues its own JWTs (self-conta
    login limits of `AuthenticationRateLimiter` first — via Spring Security's `AuthenticationManager`
    (backed by `DatabaseUserDetailsService` + `BCryptPasswordEncoder`, wired in `SecurityBeansConfig`), then hand-builds
    a JWT with `issuer=self`, a `userId` claim, and a `roles` claim (list of role names without the `ROLE_` prefix).
+   A new account waits for an administrator's approval (`users.approved_at` null): the right password then answers
+   `403` with a typed problem instead of a token; `/admin/registrations` approves or rejects it. See
+   [docs/account-approval.md](docs/account-approval.md).
 3. Every other request is authenticated by `JwtAuthenticationFilter`, added before
    `UsernamePasswordAuthenticationFilter` in `SecurityFilterConfig`. It reads the `Authorization: Bearer <token>`
    header itself, decodes it with the `JwtDecoder`, maps the `roles` claim to `ROLE_*` `GrantedAuthority`s, and puts a
