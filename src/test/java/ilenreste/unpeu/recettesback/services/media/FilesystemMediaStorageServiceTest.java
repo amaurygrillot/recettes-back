@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.core.io.Resource;
 
+import org.springframework.util.unit.DataSize;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -27,7 +29,7 @@ class FilesystemMediaStorageServiceTest {
 
     private MediaProperties propertiesFor(Path storagePath) {
         return new MediaProperties(storagePath, 8000, 40_000_000L, 2000, 640,
-                0.85f, 4, Duration.ofSeconds(10), 20, Duration.ofMinutes(10));
+                0.85f, 4, Duration.ofSeconds(10), 20, Duration.ofMinutes(10), 300, Duration.ofHours(1), DataSize.ofMegabytes(500), Duration.ofHours(24), Duration.ofHours(1));
     }
 
     @BeforeEach

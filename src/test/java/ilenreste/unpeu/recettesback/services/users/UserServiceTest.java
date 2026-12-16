@@ -1,5 +1,7 @@
 package ilenreste.unpeu.recettesback.services.users;
 
+import ilenreste.unpeu.recettesback.exceptions.RateLimitExceededException;
+import java.time.Duration;
 import ilenreste.unpeu.recettesback.entities.users.RoleEntity;
 import ilenreste.unpeu.recettesback.entities.users.UserEntity;
 import ilenreste.unpeu.recettesback.entities.users.UserRolesEntity;
@@ -38,13 +40,27 @@ class UserServiceTest {
     private UserRolesRepository userRolesRepository;
     @Mock
     private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
+    @Mock
+    private AuthenticationRateLimiter rateLimiter;
 
     private UserService userService;
 
     @BeforeEach
     void setUp() {
         userService = new UserService(usersRepository, rolesRepository, userRolesRepository,
-                passwordEncoder, new UserMapper());
+                passwordEncoder, new UserMapper(), rateLimiter);
+    }
+
+    @Test
+    void createUser_looksNothingUp_whenRateLimited() {
+        CreateUserRequest request = new CreateUserRequest("jane", "Password123", "jane@example.com", "Jane", "Doe");
+        doThrow(new RateLimitExceededException("Too many attempts.",
+                Duration.ofHours(1))).when(rateLimiter).requireRegistrationPermit();
+
+        assertThatThrownBy(() -> userService.createUser(request))
+                .isInstanceOf(RateLimitExceededException.class);
+
+        verifyNoInteractions(usersRepository, rolesRepository, userRolesRepository, passwordEncoder);
     }
 
     @Test

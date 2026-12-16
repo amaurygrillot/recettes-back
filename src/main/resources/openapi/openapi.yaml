@@ -111,6 +111,18 @@ paths:
                 $ref: '#/components/schemas/ProblemDetail'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '429':
+          description: >-
+            Too many failed logins for this username from this address (5 in 15 minutes), or too many attempts from this
+            address (10 a minute). Answered before the password is checked, so it says nothing about whether the
+            password, or the account, was right. Counted the same for a username nobody holds.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
 
   /auth/reinit-password:
     post:
@@ -134,6 +146,17 @@ paths:
           description: Accepted, whether or not an email was sent.
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          description: >-
+            Too many requests from this address (3 an hour), or for this e-mail address from anywhere (1 every 5
+            minutes). Applied whether or not the address is registered, so it reveals nothing either.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
 
   # ------------------------------------------------------------------------------------------------------- users
   /users/create:
@@ -163,6 +186,17 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '409':
           description: The username or the email is already taken.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '429':
+          description: >-
+            Too many registrations attempted from this address (3 an hour), refused ones included. Checked before the
+            username and e-mail are looked up.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
           content:
             application/problem+json:
               schema:
@@ -238,6 +272,15 @@ paths:
           description: The password was changed.
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          description: Too many reset attempts from this address (10 an hour), checked before the token is looked at.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
 
   # ---------------------------------------------------------------------------------------------------- recipes
   /recipes:
@@ -721,6 +764,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '408':
           $ref: '#/components/responses/RequestTimeout'
+        '409':
+          $ref: '#/components/responses/StorageQuotaExceeded'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -1496,7 +1541,10 @@ paths:
 
 
         Rate limited per account (`app.media.upload-limit` uploads per `app.media.upload-limit-window`, answering 429
-        with `Retry-After` beyond it). Admins are not limited.
+        with `Retry-After` beyond it), limited in total per account (`app.media.storage-quota`, a typed 409 beyond it),
+        and limited over every account together (`app.media.global-upload-limit` per hour, a 503 with `Retry-After`
+        beyond it). Admins are limited by none of the three. A picture referenced by nothing is deleted after
+        `app.media.orphan-retention` (24 hours): reference it soon after uploading it.
       security:
         - bearerAuth: []
       x-required-role: USER
@@ -1534,6 +1582,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '408':
           $ref: '#/components/responses/RequestTimeout'
+        '409':
+          $ref: '#/components/responses/StorageQuotaExceeded'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -1698,6 +1748,15 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ProblemDetail'
+    StorageQuotaExceeded:
+      description: >-
+        The caller's pictures already fill their storage quota (`app.media.storage-quota`, 500 MB). The problem's
+        `type` is `urn:recettes:problem:storage-quota-exceeded`. Removing pictures from recipes frees them within a day,
+        once the orphan purge has run. Admins have no quota.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
     RequestTimeout:
       description: >-
         The client stopped sending the body of the upload and the server's read timeout gave up on it (`server.tomcat.connection-timeout`).
@@ -1716,7 +1775,7 @@ components:
           schema:
             $ref: '#/components/schemas/ProblemDetail'
     TooManyRequests:
-      description: This caller has used up its upload allowance. The request itself is fine; try again after the delay.
+      description: This caller has used up its allowance. The request itself is fine; try again after the delay.
       headers:
         Retry-After:
           $ref: '#/components/headers/RetryAfter'

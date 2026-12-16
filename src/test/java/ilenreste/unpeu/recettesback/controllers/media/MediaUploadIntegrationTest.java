@@ -5,6 +5,7 @@ import ilenreste.unpeu.recettesback.repositories.media.MediaRepository;
 import ilenreste.unpeu.recettesback.repositories.users.RolesRepository;
 import ilenreste.unpeu.recettesback.repositories.users.UserRolesRepository;
 import ilenreste.unpeu.recettesback.repositories.users.UsersRepository;
+import ilenreste.unpeu.recettesback.support.HttpTestSupport;
 import ilenreste.unpeu.recettesback.support.TestAccount;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,14 +14,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.core.io.ByteArrayResource;
-import org.springframework.core.io.Resource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
 import java.nio.charset.StandardCharsets;
@@ -74,23 +72,7 @@ class MediaUploadIntegrationTest {
 
     private HttpEntity<MultiValueMap<String, Object>> multipart(byte[] content, String filename,
                                                                 MediaType declaredType, String authorization) {
-        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-        Resource part = new ByteArrayResource(content) {
-            @Override
-            public String getFilename() {
-                return filename;
-            }
-        };
-        HttpHeaders partHeaders = new HttpHeaders();
-        partHeaders.setContentType(declaredType);
-        body.add("file", new HttpEntity<>(part, partHeaders));
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-        if (authorization != null) {
-            headers.set(HttpHeaders.AUTHORIZATION, authorization);
-        }
-        return new HttpEntity<>(body, headers);
+        return HttpTestSupport.fileUpload(content, filename, declaredType, authorization);
     }
 
     private String uploadJpeg(int width, int height) {

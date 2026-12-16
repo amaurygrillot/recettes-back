@@ -1,5 +1,9 @@
 package ilenreste.unpeu.recettesback.services.media;
 
+import java.util.List;
+import java.time.Instant;
+import org.springframework.util.unit.DataSize;
+import ilenreste.unpeu.recettesback.exceptions.StorageQuotaExceededException;
 import ilenreste.unpeu.recettesback.support.ScriptedTransactionManager;
 import ilenreste.unpeu.recettesback.support.TestImages;
 import ilenreste.unpeu.recettesback.properties.MediaProperties;
@@ -69,8 +73,14 @@ class MediaServiceTest {
     }
 
     private MediaProperties properties(int permits, Duration timeout, int uploadLimit) {
+        return properties(permits, timeout, uploadLimit, 300, DataSize.ofMegabytes(500));
+    }
+
+    private MediaProperties properties(int permits, Duration timeout, int uploadLimit, int globalUploadLimit,
+                                       DataSize quota) {
         return new MediaProperties(Path.of("target", "test-media"), 8000, 40_000_000L,
-                200, 64, 0.85f, permits, timeout, uploadLimit, UPLOAD_WINDOW);
+                200, 64, 0.85f, permits, timeout, uploadLimit, UPLOAD_WINDOW,
+                globalUploadLimit, Duration.ofHours(1), quota, Duration.ofHours(24), Duration.ofHours(1));
     }
 
     private MediaService mediaService(MediaProperties mediaProperties, ImageReencoder reencoder) {
@@ -137,7 +147,8 @@ class MediaServiceTest {
                 // real user hits first and it has to tell them what to do about it.
                 .hasMessageContaining("HEIC");
 
-        verifyNoInteractions(storageService, mediaRepository);
+        verifyNoInteractions(storageService);
+        verifyOnlyTheQuotaWasRead();
     }
 
     @Test
@@ -147,7 +158,8 @@ class MediaServiceTest {
         assertThatThrownBy(() -> mediaService.upload(null))
                 .isInstanceOf(InvalidInputException.class);
 
-        verifyNoInteractions(storageService, mediaRepository);
+        verifyNoInteractions(storageService);
+        verifyOnlyTheQuotaWasRead(2);
     }
 
     @Test
@@ -337,6 +349,121 @@ class MediaServiceTest {
     }
 
     @Test
+    void refusesAnUploadOnceTheAccountsPicturesFillItsQuota_withoutTouchingStorage() {
+        MediaProperties oneMegabyte = properties(4, Duration.ofSeconds(5), 20, 300, DataSize.ofMegabytes(1));
+        MediaService limited = mediaService(oneMegabyte, new ImageReencoder(oneMegabyte));
+        when(mediaRepository.totalBytesUploadedBy("uploader-1")).thenReturn(DataSize.ofMegabytes(1).toBytes());
+
+        assertThatThrownBy(() -> limited.upload(upload(TestImages.jpeg(120, 120))))
+                .isInstanceOf(StorageQuotaExceededException.class)
+                .hasMessageContaining("1 MB");
+
+        verifyNoInteractions(storageService);
+        verify(mediaRepository, never()).save(any());
+    }
+
+    @Test
+    void acceptsAnUploadBelowTheQuota_evenIfThisOneWillGoOverIt() {
+        // Checked before the file is read: the last accepted upload may overshoot by one picture.
+        MediaProperties oneMegabyte = properties(4, Duration.ofSeconds(5), 20, 300, DataSize.ofMegabytes(1));
+        MediaService limited = mediaService(oneMegabyte, new ImageReencoder(oneMegabyte));
+        when(mediaRepository.totalBytesUploadedBy("uploader-1")).thenReturn(DataSize.ofMegabytes(1).toBytes() - 1);
+        when(mediaRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        limited.upload(upload(TestImages.jpeg(120, 120)));
+
+        verify(mediaRepository).save(any());
+    }
+
+    @Test
+    void refusesWith503_onceEveryAccountTogetherHasUploadedTooMuch() {
+        MediaProperties oneForAll = properties(4, Duration.ofSeconds(5), 20, 1, DataSize.ofMegabytes(500));
+        MediaService limited = mediaService(oneForAll, new ImageReencoder(oneForAll));
+        when(mediaRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        limited.upload(upload(TestImages.jpeg(120, 120)));
+        when(currentUserService.currentUserId()).thenReturn(Optional.of("uploader-2"));
+
+        assertThatThrownBy(() -> limited.upload(upload(TestImages.jpeg(120, 120))))
+                .isInstanceOf(ServiceOverloadedException.class);
+    }
+
+    @Test
+    void anAccountOverItsQuota_spendsNothingOfEverybodysCapacity() {
+        MediaProperties oneForAll = properties(4, Duration.ofSeconds(5), 20, 1, DataSize.ofMegabytes(1));
+        MediaService limited = mediaService(oneForAll, new ImageReencoder(oneForAll));
+        when(mediaRepository.totalBytesUploadedBy("uploader-1")).thenReturn(DataSize.ofMegabytes(1).toBytes());
+        when(mediaRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        for (int attempt = 0; attempt < 3; attempt++) {
+            assertThatThrownBy(() -> limited.upload(upload(TestImages.jpeg(120, 120))))
+                    .isInstanceOf(StorageQuotaExceededException.class);
+        }
+        when(currentUserService.currentUserId()).thenReturn(Optional.of("uploader-2"));
+
+        limited.upload(upload(TestImages.jpeg(120, 120)));
+
+        verify(mediaRepository).save(any());
+    }
+
+    @Test
+    void anAdmin_hasNoQuota() {
+        MediaProperties oneMegabyte = properties(4, Duration.ofSeconds(5), 20, 300, DataSize.ofMegabytes(1));
+        MediaService limited = mediaService(oneMegabyte, new ImageReencoder(oneMegabyte));
+        when(currentUserService.isAdmin()).thenReturn(true);
+        when(mediaRepository.totalBytesUploadedBy(anyString())).thenReturn(DataSize.ofGigabytes(10).toBytes());
+        when(mediaRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        limited.upload(upload(TestImages.jpeg(120, 120)));
+
+        verify(mediaRepository, never()).totalBytesUploadedBy(anyString());
+    }
+
+    @Test
+    void purgeDeletesEachOrphan_andItsFilesOnlyOnceItsOwnTransactionHasCommitted() {
+        Instant threshold = Instant.parse("2026-12-13T00:00:00Z");
+        MediaEntity first = mediaWithKeys("orphan-1", "aa/bb/one.jpg");
+        MediaEntity second = mediaWithKeys("orphan-2", "aa/bb/two.jpg");
+        when(mediaRepository.findOrphans(threshold)).thenReturn(List.of(first, second));
+
+        assertThat(mediaService.purgeOrphansUploadedBefore(threshold)).isEqualTo(2);
+
+        verify(mediaRepository).delete(first);
+        verify(mediaRepository).delete(second);
+        verify(storageService).delete("aa/bb/one.jpg");
+        verify(storageService).delete("aa/bb/one_thumb.jpg");
+        verify(storageService).delete("aa/bb/two.jpg");
+        verify(storageService).delete("aa/bb/two_thumb.jpg");
+        // One transaction to find them, then one per orphan.
+        assertThat(transactionManager.commits()).isEqualTo(3);
+    }
+
+    @Test
+    void purgeKeepsAnOrphanAttachedWhileItRan_andItsFiles_andGoesOnWithTheOthers() {
+        Instant threshold = Instant.parse("2026-12-13T00:00:00Z");
+        MediaEntity attachedMeanwhile = mediaWithKeys("orphan-1", "aa/bb/one.jpg");
+        MediaEntity stillAnOrphan = mediaWithKeys("orphan-2", "aa/bb/two.jpg");
+        when(mediaRepository.findOrphans(threshold)).thenReturn(List.of(attachedMeanwhile, stillAnOrphan));
+        // The foreign key of the reference attached since the query refuses the first delete.
+        doThrow(new DataIntegrityViolationException("still referenced")).doNothing().when(mediaRepository).flush();
+
+        assertThat(mediaService.purgeOrphansUploadedBefore(threshold)).isEqualTo(1);
+
+        verify(storageService, never()).delete("aa/bb/one.jpg");
+        verify(storageService, never()).delete("aa/bb/one_thumb.jpg");
+        verify(storageService).delete("aa/bb/two.jpg");
+        verify(storageService).delete("aa/bb/two_thumb.jpg");
+    }
+
+    @Test
+    void purgeWithNoOrphan_deletesNothing() {
+        when(mediaRepository.findOrphans(any())).thenReturn(List.of());
+
+        assertThat(mediaService.purgeOrphansUploadedBefore(Instant.now())).isZero();
+
+        verify(mediaRepository, never()).delete(any());
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
     void refusesAnUploadWithNoSignedInCaller() {
         // SecurityFilterConfig already requires authentication here, so this is the second lock on
         // the same door: there is no identity to count the upload against, and an unlimited
@@ -394,7 +521,7 @@ class MediaServiceTest {
 
         verify(storageService).store(org.mockito.ArgumentMatchers.eq(image.storageKey()), any(byte[].class));
         verify(storageService).store(org.mockito.ArgumentMatchers.eq(image.thumbnailStorageKey()), any(byte[].class));
-        verifyNoInteractions(mediaRepository);
+        verifyOnlyTheQuotaWasRead();
         assertThat(image.width()).isEqualTo(200);
         assertThat(image.height()).isEqualTo(100);
         assertThat(image.storageKey()).matches("[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f-]{36}\\.jpg");
@@ -641,6 +768,25 @@ class MediaServiceTest {
 
         assertThat(opened.entityTag()).endsWith("-thumbnail\"");
         verifyNoInteractions(mediaRepository);
+    }
+
+    /** The gates read the uploader's stored total, and nothing else of the repository: no row is written. */
+    private void verifyOnlyTheQuotaWasRead() {
+        verifyOnlyTheQuotaWasRead(1);
+    }
+
+    private void verifyOnlyTheQuotaWasRead(int uploads) {
+        verify(mediaRepository, org.mockito.Mockito.times(uploads)).totalBytesUploadedBy("uploader-1");
+        org.mockito.Mockito.verifyNoMoreInteractions(mediaRepository);
+    }
+
+    private MediaEntity mediaWithKeys(String id, String storageKey) {
+        MediaEntity media = new MediaEntity();
+        media.setId(id);
+        media.setStorageKey(storageKey);
+        media.setThumbnailStorageKey(storageKey.replace(".jpg", "_thumb.jpg"));
+        media.setContentType("image/jpeg");
+        return media;
     }
 
     private MediaEntity storedMedia() {

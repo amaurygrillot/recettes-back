@@ -1,0 +1,97 @@
+### Logging in
+### Covers: POST /auth/login
+###
+### The answer is the bare JWT (text/plain). Unknown username, wrong password and a disabled account
+### all answer the same 401. Failed logins are limited per username AND client address (5 in 15
+### minutes), every attempt per address (10 a minute): past either, 429 with Retry-After, even for
+### the right password. See docs/rate-limiting.md.
+###
+### Running this file against a local server spends the address's allowance: restart the server
+### (the counters are in memory) to start again from a clean slate.
+
+@baseUrl = http://localhost:8080
+@username = jane
+@password = Password123
+
+### 1. Log in -> 200 OK, the token as the body
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "{{username}}",
+  "password": "{{password}}"
+}
+
+> {%
+    client.test("Returns 200 with a token", function () {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+    });
+%}
+
+### 2. Wrong password -> 401 Unauthorized
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "{{username}}",
+  "password": "NotThePassword1"
+}
+
+> {%
+    client.test("Returns 401", function () {
+        client.assert(response.status === 401, "Expected 401 but got " + response.status);
+    });
+%}
+
+### 3. Unknown username -> 401 Unauthorized, the same answer as #2
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "nobody-at-all",
+  "password": "NotThePassword1"
+}
+
+> {%
+    client.test("Returns 401", function () {
+        client.assert(response.status === 401, "Expected 401 but got " + response.status);
+    });
+%}
+
+### 4. Run #2 four more times (five failures for this username from this address), then this one:
+### the RIGHT password -> 429 Too Many Requests, with Retry-After (seconds, up to 900).
+### Answered before the password is checked, so it reveals nothing about it. #3 run five times
+### then gives the same 429 for a username nobody holds: the limit is no account oracle either.
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "{{username}}",
+  "password": "{{password}}"
+}
+
+> {%
+    client.test("Returns 429 with Retry-After", function () {
+        client.assert(response.status === 429, "Expected 429 but got " + response.status);
+        client.assert(response.headers.valueOf("Retry-After") !== null, "Expected a Retry-After header");
+    });
+%}
+
+### 5. Another client address is not affected -> 200 OK
+### The server believes X-Forwarded-For only from a trusted proxy; locally the caller is 127.0.0.1,
+### which is one, so the header stands in for another client here. From the internet it cannot be
+### forged: the edge proxy replaces it.
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+X-Forwarded-For: 198.51.100.1
+
+{
+  "username": "{{username}}",
+  "password": "{{password}}"
+}
+
+> {%
+    client.test("Returns 200 from another address", function () {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+    });
+%}

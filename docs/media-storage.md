@@ -25,7 +25,7 @@ this codebase already uses for "one capability, one swappable backend".
 
 Package placement for these classes — and whether `services` is grouped by domain at all — is settled in
 [recipes-domain-model.md](recipes-domain-model.md#package-layout), which also specifies the `MediaRepository`
-queries backing the quota and orphan-cleanup gaps listed at the end of this document.
+queries backing the quota and the orphan purge (see [Storage quota, global ceiling and orphan purge](#storage-quota-global-ceiling-and-orphan-purge)).
 
 ### Why not the alternatives
 
@@ -258,8 +258,7 @@ sentence are deliberate:
   migration), which is exactly the traffic the cap refuses. `MediaService` makes the call (`CurrentUserService.isAdmin()`)
   rather than `UploadRateLimiter`, which keeps knowing only about a user id and a window. The identity is still
   resolved first, so an anonymous caller is still a `403`. An admin's uploads are not counted at all, so demoting an
-  account starts it from an empty window. The total-bytes quota listed under the deferred gaps, if it is ever built,
-  should decide separately whether admins are exempt from it: a rate cap and a disk quota guard different things.
+  account starts it from an empty window. The total-bytes quota exempts them too (see below), for the same reason.
 
 It is **in memory**: a restart forgives everyone, and a second instance would
 double the effective limit. Both are accepted on a single-instance deployment, and the fix for both is the same shared
@@ -268,8 +267,7 @@ was otherwise unbounded. Counters for accounts whose windows have drained are dr
 there is no scheduler in this application and adding one for a few kilobytes would be the wrong trade.
 
 The numbers are config, not code. 20 per 10 minutes is far above what a recipe needs — a cover plus a picture per
-step — and far below what fills a volume. It is not a quota: see the deferred gaps at the end of this document for why
-the total-bytes half is still open, and what has to happen first.
+step — and far below what fills a volume. It is not a quota: the total is bounded by the quota described below.
 
 ### `server.tomcat.max-swallow-size` is part of the size cap, not an unrelated setting
 
@@ -419,6 +417,11 @@ table — and differs in **who may read it**: only the list's owner, and only th
 | `app.media.processing-timeout`         | Wait for a decode permit before answering 503      | `10s`           |
 | `app.media.upload-limit`               | Uploads one account may make inside the window     | `20`            |
 | `app.media.upload-limit-window`        | Rolling window the limit is counted over           | `10m`           |
+| `app.media.global-upload-limit`        | Uploads all ordinary accounts together may make    | `300`           |
+| `app.media.global-upload-limit-window` | Rolling window the global limit is counted over    | `1h`            |
+| `app.media.storage-quota`              | Total of full-size pictures one member may keep    | `500MB`         |
+| `app.media.orphan-retention`           | Age at which a picture referenced by nothing goes  | `24h`           |
+| `app.media.orphan-purge-interval`      | How often the orphan purge runs                    | `1h`            |
 | `spring.servlet.multipart.max-file-size` | Hard size cap, enforced by the container         | `8MB`           |
 | `server.tomcat.max-swallow-size`       | Body discarded after a rejected upload             | `12MB`          |
 
@@ -428,18 +431,48 @@ value that must agree with another one and eventually will not.
 
 On the VPS, `app.media.storage-path` must point **outside** the deployment directory, or a redeploy wipes every image.
 
+## Storage quota, global ceiling and orphan purge
+
+Built after the security audit of 2026-12-13 (SEC-016), which found that the per-account rate limit alone let a few
+accounts fill the one 48 GB disk both environments share — and a full disk stops PostgreSQL in both.
+
+- **A quota per member**, `app.media.storage-quota` (500 MB): the sum of `media.size_bytes` of everything they uploaded
+  (`MediaRepository.totalBytesUploadedBy`), a list's own photo included. Beyond it, uploads answer **`409`** with the
+  problem `type` `urn:recettes:problem:storage-quota-exceeded`. Not `413`, which says *this request* is too large and
+  would send a client to shrink a file that is not the problem; the upload conflicts with what the member already
+  stores. Checked before the file is read, so it cannot know its size: the last upload accepted may overshoot by one
+  picture (a few megabytes at most after re-encoding), and two uploads racing on one account may both pass — the rate
+  limit bounds by how much. Thumbnails are not summed; they add about a tenth.
+- **A ceiling over every ordinary account together**, `app.media.global-upload-limit` (300 an hour, about half a
+  gigabyte at most): what bounds the disk when one person spreads uploads over many accounts (registration is limited
+  per address, not per person). Beyond it, **`503`** with `Retry-After`: the server is at capacity and this caller is not
+  at fault. It is counted *after* the account's own rate limit and quota, so an account refused for either spends
+  nothing of everybody else's allowance.
+- **Admins are exempt from all three**, for the reason given above for the rate limit.
+- **The orphan purge**, `MediaOrphanPurge`: every `orphan-purge-interval` (first run one interval after the start, so
+  never in the middle of a test run nor once per restart), it deletes what `findOrphans` returns — rows uploaded more
+  than `orphan-retention` (24 h) ago and referenced by no recipe cover, step, ingredient icon or list — each in a
+  transaction of its own, files after the commit. A picture attached between the query and its delete is **kept**: every
+  reference to `media` is a foreign key, so that delete fails, rolls back and touches no file. The other way round, a
+  form left open more than a day and then saved with a purged picture's id answers the `400` of an unknown picture, and
+  the member uploads it again. Without the purge the quota would be unfair: a member who changed their mind about a
+  photo would carry it against their quota for ever.
+- `@EnableScheduling` lives in `SchedulingConfig`; the purge is the only scheduled job, on Spring Boot's single-thread
+  scheduler. The reading of `media` rows stays in `MediaService` (`purgeOrphansUploadedBefore`), the class the privacy
+  rules of `MediaPrivacyArchitectureTest` allow to.
+
+What the front end needs: the typed `409` on `POST /media` and `PUT /lists/{id}/cover` (« Tes photos occupent déjà les
+500 Mo autorisés… »), and the `503` it already handles for a busy decoder.
+
 ## Known gaps, deliberately deferred
 
-- **No per-user quota.** The rate limit below bounds how *fast* an account can consume disk; it does not bound the
-  total. A determined uploader can still fill a volume slowly, and this is the remaining half of the problem.
-  `MediaRepository.totalBytesUploadedBy` is written and **not called**: enforcing it is a handful of lines in
-  `MediaService.upload` returning `413`, plus a disk-space monitor. It is deferred rather than done because the number
-  it sums is wrong until orphan cleanup exists — abandoned uploads would count against their uploader forever, so the
-  first users to hit the quota would be the ones who changed their mind about a photo.
-- **No orphan cleanup.** Media uploaded and then never attached (user abandons the form) stays forever. A scheduled
-  job deleting rows older than, say, 24 hours with no referencing row is the fix, and `MediaRepository.findOrphans`
-  already finds them — **and does not find a list's photo**, which a list references. It blocks the quota above, which is
-  the strongest argument yet for doing it.
+- **Files with no row.** The purge enumerates rows, so a file whose row was never committed (a crash between the write
+  and the insert, or a commit of unknown outcome, logged at `warn` with its key) is invisible to it. Rare, and found by
+  comparing the storage directory with `media.storage_key` by hand.
+- **The disk alert** of the go-live checklist (`recettes-infra`): the limits above bound the growth, only an alert says
+  the disk is filling anyway (backups, logs, PostgreSQL itself).
+- **A filesystem quota or a separate volume for media**, which would make a full media directory unable to stop
+  PostgreSQL at all: infrastructure, not done here.
 - **No virus scanning.** Re-encoding makes a stored file very unlikely to be a working payload for anything, and these
   are images served to browsers, not executables handed to users. ClamAV would be the addition if uploads ever open
   beyond known accounts.
