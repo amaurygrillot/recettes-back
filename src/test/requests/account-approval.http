@@ -1,0 +1,82 @@
+### Approving new accounts
+### Covers: POST /users/create (a new account waits), POST /auth/login (403 while it waits),
+###         GET /admin/registrations, POST /admin/registrations/{id}/approval, DELETE /admin/registrations/{id}
+###
+### Every /admin route needs a token carrying ADMIN (see docs/admin-role.md). Fill @adminToken with one,
+### from login.http with an administrator's credentials. @pendingId is the "id" answered by step 1.
+### See docs/account-approval.md.
+
+@baseUrl = http://localhost:8080
+@adminToken = <a token carrying ADMIN>
+@memberToken = <a token carrying USER only>
+@newcomer = newcomer1
+@password = Password123
+@pendingId = <the id answered by step 1>
+
+### 1. Register -> 201 Created, the account waits for approval
+POST {{baseUrl}}/users/create
+Content-Type: application/json
+
+{
+  "username": "{{newcomer}}",
+  "password": "{{password}}",
+  "email": "{{newcomer}}@example.com"
+}
+
+### 2. Log in with the right password while waiting -> 403, type urn:recettes:problem:account-pending-approval
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "{{newcomer}}",
+  "password": "{{password}}"
+}
+
+### 3. Log in with a wrong password while waiting -> 401, the same as for any wrong password
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "{{newcomer}}",
+  "password": "NotThePassword1"
+}
+
+### 4. List the waiting accounts without a token -> 401
+GET {{baseUrl}}/admin/registrations
+
+### 5. List them as a member who is not an administrator -> 403
+GET {{baseUrl}}/admin/registrations
+Authorization: Bearer {{memberToken}}
+
+### 6. List them as an administrator -> 200, the newcomer among them
+GET {{baseUrl}}/admin/registrations
+Authorization: Bearer {{adminToken}}
+
+### 7. Approve the newcomer -> 204 No Content
+POST {{baseUrl}}/admin/registrations/{{pendingId}}/approval
+Authorization: Bearer {{adminToken}}
+
+### 8. Approve again -> 404, the account no longer waits
+POST {{baseUrl}}/admin/registrations/{{pendingId}}/approval
+Authorization: Bearer {{adminToken}}
+
+### 9. Log in now -> 200 OK, the token
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "{{newcomer}}",
+  "password": "{{password}}"
+}
+
+### 10. Reject an approved account -> 404: approved accounts are never deleted here
+DELETE {{baseUrl}}/admin/registrations/{{pendingId}}
+Authorization: Bearer {{adminToken}}
+
+### 11. Reject a waiting account (register another one first, and put its id here) -> 204, username and e-mail freed
+DELETE {{baseUrl}}/admin/registrations/<another waiting id>
+Authorization: Bearer {{adminToken}}
+
+### 12. Reject an id nobody holds -> 404
+DELETE {{baseUrl}}/admin/registrations/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{adminToken}}
