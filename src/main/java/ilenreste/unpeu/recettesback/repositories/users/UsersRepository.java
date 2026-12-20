@@ -3,6 +3,7 @@ package ilenreste.unpeu.recettesback.repositories.users;
 import ilenreste.unpeu.recettesback.entities.users.UserEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface UsersRepository extends JpaRepository<UserEntity, String> {
@@ -13,5 +14,11 @@ public interface UsersRepository extends JpaRepository<UserEntity, String> {
     boolean existsByUsername(String username);
 
     boolean existsByEmail(String email);
+
+    /** The accounts waiting for an administrator's approval. */
+    List<UserEntity> findAllByApprovedAtIsNullOrderByUsernameAsc();
+
+    /** The account, only while it waits for approval. */
+    Optional<UserEntity> findByIdAndApprovedAtIsNull(String id);
 }
 

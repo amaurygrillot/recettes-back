@@ -1,6 +1,7 @@
 package ilenreste.unpeu.recettesback.exceptions.handlers;
 
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeListEntity;
+import ilenreste.unpeu.recettesback.exceptions.AccountPendingApprovalException;
 import ilenreste.unpeu.recettesback.exceptions.ForbiddenOperationException;
 import ilenreste.unpeu.recettesback.exceptions.InvalidInputException;
 import ilenreste.unpeu.recettesback.exceptions.InvalidReferenceException;
@@ -190,6 +191,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(StorageQuotaExceededException.TYPE, StorageQuotaExceededException.TITLE, exception.getMessage());
     }
 
+    /** The right password for an account that waits for approval: a 403 with a {@code type} of its own. */
+    @ExceptionHandler(AccountPendingApprovalException.class)
+    ResponseEntity<ProblemDetail> handlePendingApproval(AccountPendingApprovalException exception) {
+        return problem(HttpStatus.FORBIDDEN, AccountPendingApprovalException.TYPE, AccountPendingApprovalException.TITLE,
+                exception.getMessage());
+    }
+
     @ExceptionHandler(ForbiddenOperationException.class)
     ResponseEntity<ProblemDetail> handleForbidden(ForbiddenOperationException exception) {
         log.warn("Operation refused: {}", exception.getMessage());
@@ -356,9 +364,14 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     /** A 409 whose {@code type} and {@code title} say which conflict it is, for a client to switch on. */
     private ResponseEntity<ProblemDetail> problem(URI type, String title, String detail) {
-        ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, detail);
+        return problem(HttpStatus.CONFLICT, type, title, detail);
+    }
+
+    /** A problem whose {@code type} and {@code title} say which failure it is, for a client to switch on. */
+    private ResponseEntity<ProblemDetail> problem(HttpStatus status, URI type, String title, String detail) {
+        ProblemDetail body = ProblemDetail.forStatusAndDetail(status, detail);
         body.setType(type);
         body.setTitle(title);
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+        return ResponseEntity.status(status).body(body);
     }
 }

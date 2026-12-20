@@ -2,7 +2,8 @@
 ### Covers: POST /auth/login
 ###
 ### The answer is the bare JWT (text/plain). Unknown username, wrong password and a disabled account
-### all answer the same 401. Failed logins are limited per username AND client address (5 in 15
+### all answer the same 401; the right password for an account waiting for approval answers 403
+### (see account-approval.http). Failed logins are limited per username AND client address (5 in 15
 ### minutes), every attempt per address (10 a minute): past either, 429 with Retry-After, even for
 ### the right password. See docs/rate-limiting.md.
 ###
