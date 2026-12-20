@@ -56,6 +56,10 @@ tags:
     description: Logging in, and asking for a password reset.
   - name: Users
     description: Accounts.
+  - name: Registrations
+    description: >-
+      New accounts waiting for an administrator's approval. A registered account cannot log in until it is approved;
+      admin-only. See docs/account-approval.md.
   - name: Recipes
     description: Recipes. Reads are public; writing needs a login; editing or deleting needs to be the author or an admin.
   - name: Recipe lists
@@ -86,7 +90,7 @@ paths:
       description: >-
         Exchanges a username and password for a JWT, returned as the raw response body (`text/plain`, no JSON
         wrapper). Unknown username, wrong password, a disabled account and a body with blank or missing fields all
-        answer the same 401. Sent with `Accept: application/json` alone, the same token body is labelled
+        answer the same 401. The right password for an account still waiting for approval answers 403. Sent with `Accept: application/json` alone, the same token body is labelled
         `application/json`: it is still the bare token, not JSON.
       security: []
       requestBody:
@@ -111,6 +115,15 @@ paths:
                 $ref: '#/components/schemas/ProblemDetail'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >-
+            The username and password are right, but an administrator has not approved the account yet. The problem's
+            `type` is `urn:recettes:problem:account-pending-approval`. Only told to whoever knows the password, so it
+            reveals nothing about which accounts exist.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
         '429':
           description: >-
             Too many failed logins for this username from this address (5 in 15 minutes), or too many attempts from this
@@ -164,6 +177,9 @@ paths:
       tags: [Users]
       operationId: createUser
       summary: Register an account
+      description: >-
+        The account is created waiting for an administrator's approval: it cannot log in (403 on `/auth/login`) until
+        then. See docs/account-approval.md.
       security: []
       requestBody:
         required: true
@@ -174,7 +190,7 @@ paths:
               $ref: '#/components/schemas/CreateUserRequest'
       responses:
         '201':
-          description: The stored account.
+          description: The stored account, not approved yet.
           headers:
             Location:
               $ref: '#/components/headers/Location'
@@ -201,6 +217,76 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
+
+  # ------------------------------------------------------------------------------------------------ registrations
+  /admin/registrations:
+    get:
+      tags: [Registrations]
+      operationId: listPendingRegistrations
+      summary: List the accounts waiting for approval
+      description: Every account not approved yet, by username. Requires the `ADMIN` role.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      responses:
+        '200':
+          description: The accounts waiting for approval (an empty array when there is none).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/registrations/{id}/approval:
+    post:
+      tags: [Registrations]
+      operationId: approveRegistration
+      summary: Approve an account
+      description: >-
+        Lets the account log in. Requires the `ADMIN` role. An account that is not waiting (already approved, or no
+        such account) is a 404.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Approved.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/registrations/{id}:
+    delete:
+      tags: [Registrations]
+      operationId: rejectRegistration
+      summary: Reject an account
+      description: >-
+        Deletes an account that is still waiting for approval, which frees its username and e-mail. Requires the
+        `ADMIN` role. An approved account is never deleted here: it is a 404, like an account that does not exist.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /users/update:
     put:

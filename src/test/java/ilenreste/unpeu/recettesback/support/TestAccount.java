@@ -12,6 +12,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -52,6 +53,7 @@ public final class TestAccount implements AutoCloseable {
         entity.setEmail("test-" + suffix + "@example.com");
         entity.setPassword(passwordEncoder.encode(PASSWORD));
         entity.setEnabled(true);
+        entity.setApprovedAt(Instant.now());
 
         TestAccount account = new TestAccount(usersRepository, userRolesRepository, usersRepository.save(entity));
         for (String roleName : roleNames) {

@@ -112,6 +112,7 @@ public class UserService {
         link.setRole(role);
         userRolesRepository.save(link);
 
+        // Left unapproved: approvedAt stays null until an administrator lets the account in.
         // Debug, not info: the transaction has not committed yet, so "created" is not true until
         // the service returns. The controller logs that.
         log.debug("Linked user {} to role {}", saved.getId(), DEFAULT_ROLE);

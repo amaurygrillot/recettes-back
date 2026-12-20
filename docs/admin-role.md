@@ -6,7 +6,9 @@ statement below**, by someone who can already reach the database.
 
 ## Promoting an account
 
-Register the account normally (`POST /users/create`), then, connected to the environment's database:
+Register the account normally (`POST /users/create`), then, connected to the environment's database (an account
+that still waits for approval also needs `update users set approved_at = now() where id = '<the account id>';`, see
+`docs/account-approval.md`):
 
 ```sql
 -- Promote the account by its id: immutable, unlike the username its owner may change.
