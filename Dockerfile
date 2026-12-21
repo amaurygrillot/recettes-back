@@ -4,7 +4,7 @@
 # Base images are pinned by digest; Dependabot proposes the new ones.
 
 # ---- Build: the jar, without the tests (CI has just run them in its own job) ----
-FROM eclipse-temurin:25-jdk@sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec AS build
+FROM eclipse-temurin:25-jdk@sha256:a3004be8af9de358fb952d3535a3c3475d16d32430b9dff29f91a6fb8f9c8677 AS build
 WORKDIR /build
 
 # The wrapper and the POM first, so that the dependency download stays cached while only the sources change. The
@@ -20,7 +20,7 @@ RUN ./mvnw --batch-mode --no-transfer-progress package -Dmaven.test.skip=true -D
  && java -Djarmode=tools -jar recettes-back.jar extract --destination /app
 
 # ---- Run: a JRE, an unprivileged user, the extracted application ----
-FROM eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c
+FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a
 
 RUN groupadd --system --gid 10001 recettes \
  && useradd --system --uid 10001 --gid recettes --no-create-home --shell /usr/sbin/nologin recettes \
