@@ -250,6 +250,7 @@
                                 <schemaMapping>CreateUserRequest=ilenreste.unpeu.recettesback.models.users.requests.CreateUserRequest</schemaMapping>
                                 <schemaMapping>UpdateUserRequest=ilenreste.unpeu.recettesback.models.users.requests.UpdateUserRequest</schemaMapping>
                                 <schemaMapping>ResetPasswordRequest=ilenreste.unpeu.recettesback.models.users.requests.ResetPasswordRequest</schemaMapping>
+                                <schemaMapping>DeleteAccountRequest=ilenreste.unpeu.recettesback.models.users.requests.DeleteAccountRequest</schemaMapping>
                                 <schemaMapping>UserResponse=ilenreste.unpeu.recettesback.models.users.responses.UserResponse</schemaMapping>
                                 <schemaMapping>CreateRecipeRequest=ilenreste.unpeu.recettesback.models.recipes.requests.CreateRecipeRequest</schemaMapping>
                                 <schemaMapping>UpdateRecipeRequest=ilenreste.unpeu.recettesback.models.recipes.requests.UpdateRecipeRequest</schemaMapping>

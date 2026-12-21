@@ -6,6 +6,9 @@ import ilenreste.unpeu.recettesback.exceptions.ResourceConflictException;
 import ilenreste.unpeu.recettesback.exceptions.PasswordResetFailedException;
 import ilenreste.unpeu.recettesback.exceptions.ResourceNotFoundException;
 import ilenreste.unpeu.recettesback.models.users.responses.UserResponse;
+import ilenreste.unpeu.recettesback.exceptions.LastAdministratorException;
+import ilenreste.unpeu.recettesback.models.users.requests.DeleteAccountRequest;
+import ilenreste.unpeu.recettesback.services.users.AccountDeletionService;
 import ilenreste.unpeu.recettesback.services.users.CurrentUserService;
 import ilenreste.unpeu.recettesback.services.users.PasswordResetService;
 import ilenreste.unpeu.recettesback.services.users.UserService;
@@ -40,14 +43,16 @@ class UserControllerTest {
 
     private PasswordResetService passwordResetService;
     private UserService userService;
+    private AccountDeletionService accountDeletionService;
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         passwordResetService = mock(PasswordResetService.class);
         userService = mock(UserService.class);
-        UserController controller =
-                new UserController(userService, passwordResetService, new CurrentUserService());
+        accountDeletionService = mock(AccountDeletionService.class);
+        UserController controller = new UserController(userService, passwordResetService, new CurrentUserService(),
+                accountDeletionService);
         // The controller holds no try/catch any more, so the advices are what turns an
         // exception into a status. Registering both, in this order, is also what keeps the
         // targeted advice's HIGHEST_PRECEDENCE meaningful here.
@@ -338,5 +343,60 @@ class UserControllerTest {
                                 {"email":"jane@example.com","token":"abc123","newPassword":"NewPassword123"}
                                 """))
                 .andExpect(status().isInternalServerError());
+    }
+
+    @Test
+    void deleteOwnAccount_returns204_forTheCallingAccount() throws Exception {
+        authenticateAs("user-1");
+
+        mockMvc.perform(post("/users/delete")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword":"Password123"}
+                                """))
+                .andExpect(status().isNoContent());
+
+        verify(accountDeletionService).deleteOwnAccount("user-1", new DeleteAccountRequest("Password123"));
+    }
+
+    @Test
+    void deleteOwnAccount_returns400_withoutAPassword() throws Exception {
+        authenticateAs("user-1");
+
+        mockMvc.perform(post("/users/delete")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword":" "}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(accountDeletionService);
+    }
+
+    @Test
+    void deleteOwnAccount_returns403_withoutACaller() throws Exception {
+        mockMvc.perform(post("/users/delete")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword":"Password123"}
+                                """))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(accountDeletionService);
+    }
+
+    @Test
+    void deleteOwnAccount_returns409_withItsType_forTheLastAdministrator() throws Exception {
+        authenticateAs("admin-1");
+        doThrow(new LastAdministratorException()).when(accountDeletionService)
+                .deleteOwnAccount(eq("admin-1"), any());
+
+        mockMvc.perform(post("/users/delete")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword":"Password123"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.type").value(LastAdministratorException.TYPE.toString()));
     }
 }

@@ -179,4 +179,7 @@ public interface RecipesRepository extends JpaRepository<RecipeEntity, String> {
             WHERE ri.unit.id = :unitId
             """)
     boolean isUnitUsed(@Param("unitId") String unitId);
+
+    /** Every recipe of an author, for the deletion of their account. */
+    List<RecipeEntity> findAllByAuthorId(String authorId);
 }

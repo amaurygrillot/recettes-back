@@ -3,6 +3,7 @@ package ilenreste.unpeu.recettesback.exceptions.handlers;
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeListEntity;
 import ilenreste.unpeu.recettesback.exceptions.AccountPendingApprovalException;
 import ilenreste.unpeu.recettesback.exceptions.ForbiddenOperationException;
+import ilenreste.unpeu.recettesback.exceptions.LastAdministratorException;
 import ilenreste.unpeu.recettesback.exceptions.InvalidInputException;
 import ilenreste.unpeu.recettesback.exceptions.InvalidReferenceException;
 import ilenreste.unpeu.recettesback.exceptions.RateLimitExceededException;
@@ -195,6 +196,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AccountPendingApprovalException.class)
     ResponseEntity<ProblemDetail> handlePendingApproval(AccountPendingApprovalException exception) {
         return problem(HttpStatus.FORBIDDEN, AccountPendingApprovalException.TYPE, AccountPendingApprovalException.TITLE,
+                exception.getMessage());
+    }
+
+    /** The last administrator deleting their own account: a 409 with a {@code type} of its own. */
+    @ExceptionHandler(LastAdministratorException.class)
+    ResponseEntity<ProblemDetail> handleLastAdministrator(LastAdministratorException exception) {
+        return problem(HttpStatus.CONFLICT, LastAdministratorException.TYPE, LastAdministratorException.TITLE,
                 exception.getMessage());
     }
 

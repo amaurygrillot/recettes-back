@@ -1,6 +1,9 @@
 package ilenreste.unpeu.recettesback.configuration;
 
 import ilenreste.unpeu.recettesback.properties.JwtProperties;
+import ilenreste.unpeu.recettesback.services.users.AccountExistsValidator;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
@@ -18,11 +21,21 @@ import java.util.Base64;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 
 class RsaKeyConfigTest {
 
     private final RsaKeyConfig rsaKeyConfig = new RsaKeyConfig();
     private final JwtIssuerConfig jwtIssuerConfig = new JwtIssuerConfig();
+    /** Every account exists here: what is tested is the signature, not the account (AccountExistsValidatorTest). */
+    private final AccountExistsValidator anyAccount = mock(AccountExistsValidator.class);
+
+    @BeforeEach
+    void everyAccountExists() {
+        lenient().when(anyAccount.validate(any())).thenReturn(OAuth2TokenValidatorResult.success());
+    }
 
     @ParameterizedTest
     @NullSource
@@ -52,7 +65,7 @@ class RsaKeyConfigTest {
 
         String token = issueWith(keyPair(key));
 
-        assertThat(jwtIssuerConfig.jwtDecoder(publicKey(keyPair(key))).decode(token).getSubject()).isEqualTo("alice");
+        assertThat(jwtIssuerConfig.jwtDecoder(publicKey(keyPair(key)), anyAccount).decode(token).getSubject()).isEqualTo("alice");
     }
 
     @Test
@@ -60,7 +73,7 @@ class RsaKeyConfigTest {
         String token = issueWith(keyPair(""));
         RSAPublicKey afterRestart = publicKey(keyPair(""));
 
-        assertThatThrownBy(() -> jwtIssuerConfig.jwtDecoder(afterRestart).decode(token))
+        assertThatThrownBy(() -> jwtIssuerConfig.jwtDecoder(afterRestart, anyAccount).decode(token))
                 .isInstanceOf(JwtException.class);
     }
 
