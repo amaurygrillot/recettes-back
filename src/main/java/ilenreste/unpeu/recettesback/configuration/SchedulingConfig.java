@@ -4,8 +4,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
- * Turns on {@code @Scheduled}: the purge of orphan media ({@code MediaOrphanPurge}) is the one scheduled job. Spring
- * Boot's default scheduler, a single thread, is enough for it.
+ * Turns on {@code @Scheduled}, for the purges: orphan media ({@code MediaOrphanPurge}), and accounts left waiting for
+ * approval and expired reset tokens ({@code RetentionPurge}). Spring Boot's default scheduler, a single thread, is
+ * enough for them: each takes a moment, once an hour.
  */
 @Configuration
 @EnableScheduling

@@ -4,33 +4,34 @@ import ilenreste.unpeu.recettesback.entities.users.UserEntity;
 import ilenreste.unpeu.recettesback.exceptions.ResourceNotFoundException;
 import ilenreste.unpeu.recettesback.mappers.users.UserMapper;
 import ilenreste.unpeu.recettesback.models.users.responses.UserResponse;
-import ilenreste.unpeu.recettesback.repositories.users.PasswordResetTokenRepository;
 import ilenreste.unpeu.recettesback.repositories.users.UsersRepository;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 
 /**
- * The accounts waiting for an administrator's approval: listing them, letting one in, turning one away. Who may call
- * this is the URL rule on {@code /admin/**}; see docs/account-approval.md.
+ * The accounts waiting for an administrator's approval: listing them, letting one in, turning one away, and deleting
+ * those left waiting too long. Who may call the first three is the URL rule on {@code /admin/**}; see
+ * docs/account-approval.md. The last one is {@code RetentionPurge}'s; see docs/data-retention.md.
  */
 @Log4j2
 @Service
 public class RegistrationService {
 
     private final UsersRepository usersRepository;
-    private final PasswordResetTokenRepository passwordResetTokenRepository;
+    private final AccountDeletionService accountDeletionService;
     private final UserMapper mapper;
     private final Clock clock;
 
     public RegistrationService(UsersRepository usersRepository,
-                               PasswordResetTokenRepository passwordResetTokenRepository,
+                               AccountDeletionService accountDeletionService,
                                UserMapper mapper, Clock clock) {
         this.usersRepository = usersRepository;
-        this.passwordResetTokenRepository = passwordResetTokenRepository;
+        this.accountDeletionService = accountDeletionService;
         this.mapper = mapper;
         this.clock = clock;
     }
@@ -51,17 +52,30 @@ public class RegistrationService {
     }
 
     /**
-     * Deletes the waiting account, with the reset tokens it may have asked for: nothing else can point to an account
-     * that never logged in.
+     * Deletes the waiting account, by the same path as any other deletion ({@link AccountDeletionService#delete}),
+     * which takes the reset tokens it may have asked for with it.
      *
      * @throws ResourceNotFoundException (404) no account with this id waits for approval
      */
     @Transactional
     public void reject(String userId) {
-        UserEntity user = requirePending(userId);
-        passwordResetTokenRepository.deleteAllByUser(user);
-        usersRepository.delete(user);
+        accountDeletionService.delete(requirePending(userId));
         log.info("Rejected account {}", userId);
+    }
+
+    /**
+     * Deletes every account still waiting for approval that was created before {@code threshold}: nobody let it in,
+     * and what it holds (a username, an e-mail, a password hash) serves nothing. Each goes by
+     * {@link AccountDeletionService#delete}, all in one transaction.
+     *
+     * @return how many accounts were deleted
+     */
+    @Transactional
+    public int purgeWaitingCreatedBefore(Instant threshold) {
+        List<UserEntity> expired = usersRepository.findAllByApprovedAtIsNullAndCreatedAtBefore(threshold);
+        expired.forEach(accountDeletionService::delete);
+        log.info("Purged {} accounts left waiting for approval since before {}", expired.size(), threshold);
+        return expired.size();
     }
 
     private UserEntity requirePending(String userId) {

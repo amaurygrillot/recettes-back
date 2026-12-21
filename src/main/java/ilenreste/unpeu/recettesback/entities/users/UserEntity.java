@@ -5,6 +5,8 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.time.Instant;
 import java.util.HashSet;
@@ -15,6 +17,7 @@ import java.util.Set;
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity
+@EntityListeners(AuditingEntityListener.class)
 @Table(name = "users")
 public class UserEntity {
 
@@ -37,6 +40,14 @@ public class UserEntity {
      * docs/account-approval.md.
      */
     private Instant approvedAt;
+
+    /**
+     * When the account was created, stamped by JPA auditing from the application's {@code Clock}. What the purge of
+     * accounts left waiting for approval counts from; see docs/data-retention.md.
+     */
+    @CreatedDate
+    @Column(nullable = false, updatable = false)
+    private Instant createdAt;
 
     @Column(nullable = false, unique = true)
     private String email;
