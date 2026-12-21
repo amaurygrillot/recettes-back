@@ -335,6 +335,52 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
 
+  /users/delete:
+    post:
+      tags: [Users]
+      operationId: deleteOwnAccount
+      summary: Delete the calling account
+      description: >-
+        Deletes **the calling account** for good, confirmed by its current password: the account, its role links and
+        password-reset tokens, its recipe lists and their photos, its recipes (which also leave the other members' lists
+        they were saved in) and the pictures it uploaded that nothing else uses. Shared rows it created (ingredients,
+        tags, units, categories) and pictures still used elsewhere stay, without their author. A token of the deleted
+        account answers 401 from then on. A POST and not a DELETE because the body carries the password. Requires the
+        `USER` role. See docs/account-deletion.md.
+      security:
+        - bearerAuth: []
+      x-required-role: USER
+      requestBody:
+        required: true
+        x-codegen-request-body-name: request
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteAccountRequest'
+      responses:
+        '204':
+          description: The account and its data are deleted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The token's role is not enough, or `currentPassword` is wrong.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The caller is the last administrator, and nobody could approve a registration any more: `type` is
+            `urn:recettes:problem:last-administrator`. Another account has to be made an administrator first.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
   /users/reinit-password:
     put:
       tags: [Users]
@@ -1962,6 +2008,14 @@ components:
         currentPassword:
           type: string
           description: Required when `password` or `email` is present, and ignored otherwise.
+    DeleteAccountRequest:
+      type: object
+      required: [currentPassword]
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+          description: The account's current password, as confirmation.
     ResetPasswordRequest:
       type: object
       required: [email, token, newPassword]

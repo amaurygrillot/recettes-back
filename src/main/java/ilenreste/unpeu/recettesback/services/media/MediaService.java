@@ -361,6 +361,24 @@ public class MediaService {
     }
 
     /**
+     * Deletes, in the caller's transaction, every picture a member uploaded that nothing references any more — rows now,
+     * files after the commit ({@link #deleteAfterCommit}). For the deletion of their account, after their recipes and
+     * lists: their photos are then unattached, and are erased at once rather than left to the orphan purge and its
+     * retention. The pending deletes are flushed first, so the query sees the recipes and lists as gone. A picture
+     * still used elsewhere (an ingredient's icon, another member's recipe) is kept; its uploader becomes null with the
+     * account ({@code ON DELETE SET NULL}). See docs/account-deletion.md.
+     *
+     * @return how many pictures were deleted
+     */
+    public int deleteUnattachedUploadedBy(String userId) {
+        mediaRepository.flush();
+        List<MediaEntity> unattached = mediaRepository.findUnattachedUploadedBy(userId);
+        unattached.forEach(this::deleteAfterCommit);
+        log.debug("Deleted the {} unattached pictures of user {}", unattached.size(), userId);
+        return unattached.size();
+    }
+
+    /**
      * One file, and never an exception: for the callers whose decision is already taken (a commit that happened, a
      * rollback that is being undone). One line, no stack trace: the key and the owner are what someone cleaning up needs.
      */

@@ -1,11 +1,18 @@
 package ilenreste.unpeu.recettesback.filters;
 
+import ilenreste.unpeu.recettesback.repositories.users.RolesRepository;
+import ilenreste.unpeu.recettesback.repositories.users.UserRolesRepository;
+import ilenreste.unpeu.recettesback.repositories.users.UsersRepository;
+import ilenreste.unpeu.recettesback.support.TestAccount;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.*;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
@@ -31,6 +38,27 @@ class JwtAuthenticationFilterTest {
 
     @Autowired
     private JwtEncoder jwtEncoder;
+    @Autowired
+    private UsersRepository usersRepository;
+    @Autowired
+    private RolesRepository rolesRepository;
+    @Autowired
+    private UserRolesRepository userRolesRepository;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    /** Whose id the minted tokens carry: the decoder refuses the token of an account that does not exist. */
+    private TestAccount account;
+
+    @BeforeEach
+    void setUp() {
+        account = TestAccount.create(usersRepository, rolesRepository, userRolesRepository, passwordEncoder, "USER");
+    }
+
+    @AfterEach
+    void tearDown() {
+        account.close();
+    }
 
     private String mintToken(String userId, String... roles) {
         Instant now = Instant.now();
@@ -83,20 +111,31 @@ class JwtAuthenticationFilterTest {
     @Test
     void protectedEndpoint_isReachable_whenTokenIsValidAndHasRequiredRole() {
         HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + mintToken(account.id(), "USER"));
+
+        ResponseEntity<String> response = callProtectedEndpoint(headers);
+
+        // A JWT that fails validation would short-circuit at 401 (no role) or 403 (wrong role); a 200
+        // proves the filter authenticated the token and let the request reach UserController.
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    /** A well-signed, unexpired token of an account that no longer exists: see docs/account-deletion.md. */
+    @Test
+    void protectedEndpoint_returns401_whenTheTokensAccountDoesNotExist() {
+        HttpHeaders headers = new HttpHeaders();
         headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + mintToken("no-such-user-id", "USER"));
 
         ResponseEntity<String> response = callProtectedEndpoint(headers);
 
-        // A JWT that fails validation would short-circuit at 401 (no role) or 403 (wrong role); getting
-        // as far as 404 proves the filter authenticated the token and let the request reach
-        // UserController/UserService, which then rejected the unknown userId claim on its own merits.
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
     }
 
     @Test
     void protectedEndpoint_returns403_whenTokenIsValidButMissingRequiredRole() {
         HttpHeaders headers = new HttpHeaders();
-        headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + mintToken("some-user-id"));
+        headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + mintToken(account.id()));
 
         ResponseEntity<String> response = callProtectedEndpoint(headers);
 

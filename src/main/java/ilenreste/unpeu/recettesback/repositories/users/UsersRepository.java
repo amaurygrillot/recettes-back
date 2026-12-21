@@ -20,5 +20,7 @@ public interface UsersRepository extends JpaRepository<UserEntity, String> {
 
     /** The account, only while it waits for approval. */
     Optional<UserEntity> findByIdAndApprovedAtIsNull(String id);
-}
 
+    /** How many accounts hold a role, for refusing to delete the last administrator. */
+    long countByRoles_NameIgnoreCase(String roleName);
+}
