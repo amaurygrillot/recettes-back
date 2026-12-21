@@ -1,0 +1,86 @@
+### Deleting your own account
+### Covers: POST /users/delete, and what a token of the deleted account gets afterwards.
+###
+### The account must exist and be approved: register it (users.http), have an administrator approve it
+### (account-approval.http), then log in (login.http) and paste the token into @memberToken.
+### @lastAdminToken is a token of the ONLY administrator account, for the 409 (skip it if there are several).
+### See docs/account-deletion.md.
+
+@baseUrl = http://localhost:8080
+@memberToken = <a token of the account to delete, carrying USER>
+@lastAdminToken = <a token of the only administrator>
+@username = <the account's username>
+@password = Password123
+
+### 1. No token -> 401
+POST {{baseUrl}}/users/delete
+Content-Type: application/json
+
+{
+  "currentPassword": "{{password}}"
+}
+
+### 2. No password -> 400 (validation)
+POST {{baseUrl}}/users/delete
+Authorization: Bearer {{memberToken}}
+Content-Type: application/json
+
+{}
+
+### 3. Blank password -> 400 (validation)
+POST {{baseUrl}}/users/delete
+Authorization: Bearer {{memberToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "   "
+}
+
+### 4. Wrong password -> 403, nothing is deleted
+POST {{baseUrl}}/users/delete
+Authorization: Bearer {{memberToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "NotThePassword1"
+}
+
+### 5. The last administrator -> 409, type urn:recettes:problem:last-administrator, nothing is deleted
+POST {{baseUrl}}/users/delete
+Authorization: Bearer {{lastAdminToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "<the administrator's password>"
+}
+
+### 6. The right password -> 204 No Content: the account, its lists, recipes and unused pictures are gone
+POST {{baseUrl}}/users/delete
+Authorization: Bearer {{memberToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "{{password}}"
+}
+
+### 7. Again, with the same token -> 401: the token of a deleted account no longer authenticates
+POST {{baseUrl}}/users/delete
+Authorization: Bearer {{memberToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "{{password}}"
+}
+
+### 8. Any other route with the same token -> 401 (a public read too, as with any broken token)
+GET {{baseUrl}}/lists
+Authorization: Bearer {{memberToken}}
+
+### 9. Log in to the deleted account -> 401, like an unknown username
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "{{username}}",
+  "password": "{{password}}"
+}

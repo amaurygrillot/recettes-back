@@ -243,6 +243,26 @@ public class RecipeListService {
         // here and then finds nothing, which is a 404, so no optimistic-locking catch is needed any more.
         RecipeListEntity list = ownedListForUpdate(listId);
         String ownerId = list.getOwner().getId();
+        deleteWithCover(list);
+        log.info("User {} deleted recipe list {}", ownerId, listId);
+    }
+
+    /**
+     * Every list of a member, each with its own photo (row now, files after commit), for the deletion of their account
+     * ({@code AccountDeletionService}, docs/account-deletion.md). The caller has already proved who the member is, so
+     * nothing is checked against the current user here.
+     *
+     * @return how many lists were deleted
+     */
+    @Transactional
+    public int deleteAllOwnedBy(String ownerId) {
+        List<RecipeListEntity> lists = listsRepository.findByOwnerIdOrderByNormalizedNameAscNameAsc(ownerId);
+        lists.forEach(this::deleteWithCover);
+        log.debug("Deleted the {} recipe lists of user {}", lists.size(), ownerId);
+        return lists.size();
+    }
+
+    private void deleteWithCover(RecipeListEntity list) {
         MediaEntity cover = list.getCover();
         // The list first: its row references the photo's, which cannot be deleted while it is there.
         listsRepository.delete(list);
@@ -250,7 +270,6 @@ public class RecipeListService {
             // Reads the photo's storage keys before anything is deleted, and deletes the files after commit.
             mediaService.deleteAfterCommit(cover);
         }
-        log.info("User {} deleted recipe list {}", ownerId, listId);
     }
 
     /**

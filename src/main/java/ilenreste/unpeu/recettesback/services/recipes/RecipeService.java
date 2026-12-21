@@ -263,6 +263,22 @@ public class RecipeService {
     }
 
     /**
+     * Every recipe a member wrote, with what {@link #delete} takes with a recipe, for the deletion of their account
+     * ({@code AccountDeletionService}, docs/account-deletion.md). The entries of these recipes in other members' lists
+     * go by the database's cascade. The caller has already proved who the member is, so nothing is checked against the
+     * current user here.
+     *
+     * @return how many recipes were deleted
+     */
+    @Transactional
+    public int deleteAllAuthoredBy(String authorId) {
+        List<RecipeEntity> recipes = recipesRepository.findAllByAuthorId(authorId);
+        recipesRepository.deleteAll(recipes);
+        log.debug("Deleted the {} recipes of user {}", recipes.size(), authorId);
+        return recipes.size();
+    }
+
+    /**
      * The rule a URL matcher cannot express: "you may edit this recipe because
      * you wrote it" depends on a row in the database.
      * <p>
