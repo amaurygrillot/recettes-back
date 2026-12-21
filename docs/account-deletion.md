@@ -35,7 +35,9 @@ field says nothing about the password.
 
 ## What happens to the member's data
 
-Everything runs in **one transaction** (`AccountDeletionService.deleteOwnAccount`): a failure anywhere leaves the account
+Everything runs in **one transaction** (`AccountDeletionService.deleteOwnAccount`, whose deletion proper is
+`AccountDeletionService.delete`: an administrator's rejection of a waiting account and the purge of the accounts left
+waiting take the same path, see [data-retention.md](data-retention.md)): a failure anywhere leaves the account
 and all of its data in place. Files are deleted **after the commit**, as everywhere else (`MediaService.deleteAfterCommit`),
 so a rollback never leaves a row pointing at a deleted file.
 
@@ -101,4 +103,4 @@ instant could both pass. With one or two administrators who know each other, tha
 - No grace period or "undo": the deletion is immediate. A confirmation step is the front's job (the screen asks again).
 - No e-mail confirming the deletion.
 - Logs keep the account's id (never its name or e-mail) in the lines that recorded its actions; they rotate.
-- Backups of the database keep the account until they expire.
+- Backups of the database keep the account until they expire, 14 days at most ([data-retention.md](data-retention.md)).

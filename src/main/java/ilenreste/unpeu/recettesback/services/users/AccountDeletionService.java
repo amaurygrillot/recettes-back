@@ -46,11 +46,8 @@ public class AccountDeletionService {
     }
 
     /**
-     * Deletes the account and its data: its lists and their photos, its recipes, the pictures it uploaded that nothing
-     * else uses, then the account itself.
-     * <p>
-     * Lists and recipes before the pictures, so that the pictures they used are unattached when they are looked for;
-     * all of it before the account, whose row they reference.
+     * Deletes the caller's account and its data ({@link #delete}): its lists and their photos, its recipes, the
+     * pictures it uploaded that nothing else uses, then the account itself.
      *
      * @throws ResourceNotFoundException   (404) the account no longer exists
      * @throws ForbiddenOperationException (403) the password is wrong. Checked before anything else is said about the
@@ -65,14 +62,32 @@ public class AccountDeletionService {
         requirePassword(user, request.currentPassword());
         requireNotLastAdministrator(user);
 
+        DeletedContent deleted = delete(user);
+        // Warn, like a credential change: "this account was deleted" is the line someone looking for a lost account
+        // needs found. The id only: the name and the e-mail are what is being erased.
+        log.warn("Account {} deleted at its holder's request, with {} lists, {} recipes and {} pictures",
+                userId, deleted.lists(), deleted.recipes(), deleted.pictures());
+    }
+
+    /**
+     * Deletes an account and everything it owns, without asking who wants it: the one way an account is deleted,
+     * whoever decided it. {@link #deleteOwnAccount} calls it once the holder has proved their password, and
+     * {@link RegistrationService} for an account turned away or left waiting too long (docs/data-retention.md).
+     * Callers check what makes the deletion allowed; this method only gets the order right.
+     * <p>
+     * Lists and recipes before the pictures, so that the pictures they used are unattached when they are looked for;
+     * all of it before the account, whose row they reference. Joins the caller's transaction.
+     *
+     * @return how much went with the account, for the caller's log line
+     */
+    @Transactional
+    public DeletedContent delete(UserEntity user) {
+        String userId = user.getId();
         int lists = recipeListService.deleteAllOwnedBy(userId);
         int recipes = recipeService.deleteAllAuthoredBy(userId);
         int pictures = mediaService.deleteUnattachedUploadedBy(userId);
         usersRepository.delete(user);
-        // Warn, like a credential change: "this account was deleted" is the line someone looking for a lost account
-        // needs found. The id only: the name and the e-mail are what is being erased.
-        log.warn("Account {} deleted at its holder's request, with {} lists, {} recipes and {} pictures",
-                userId, lists, recipes, pictures);
+        return new DeletedContent(lists, recipes, pictures);
     }
 
     private void requirePassword(UserEntity user, String currentPassword) {
@@ -88,5 +103,9 @@ public class AccountDeletionService {
             log.warn("Refusing to delete account {}: it is the last administrator's", user.getId());
             throw new LastAdministratorException();
         }
+    }
+
+    /** How many lists, recipes and pictures went with a deleted account. */
+    public record DeletedContent(int lists, int recipes, int pictures) {
     }
 }

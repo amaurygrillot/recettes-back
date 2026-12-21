@@ -125,4 +125,12 @@ class PasswordResetTokenServiceTest {
 
         verify(tokenRepository, never()).delete(any());
     }
+
+    @Test
+    void purgesTheTokensExpiredBeforeTheGivenInstant() {
+        Instant now = Instant.parse("2026-01-01T12:00:00Z");
+        when(tokenRepository.deleteExpiredBefore(now)).thenReturn(3);
+
+        assertThat(tokenService.purgeExpiredBefore(now)).isEqualTo(3);
+    }
 }
