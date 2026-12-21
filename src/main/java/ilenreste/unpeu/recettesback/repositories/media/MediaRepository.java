@@ -89,4 +89,19 @@ public interface MediaRepository extends JpaRepository<MediaEntity, String> {
               AND NOT EXISTS (SELECT 1 FROM RecipeListEntity         l WHERE l.cover = m)
             """)
     List<MediaEntity> findOrphans(@Param("threshold") Instant threshold);
+
+    /**
+     * The pictures a member uploaded that nothing references, at any age: for the deletion of their account, once
+     * their recipes and lists are gone (docs/account-deletion.md). The same four probes as {@link #findOrphans}, which
+     * this must keep in step with: a fifth reference to {@code media} belongs in both.
+     */
+    @Query("""
+            SELECT m FROM MediaEntity m
+            WHERE m.uploadedBy.id = :userId
+              AND NOT EXISTS (SELECT 1 FROM RecipeCoverPictureEntity c WHERE c.media = m)
+              AND NOT EXISTS (SELECT 1 FROM RecipeStepPictureEntity  s WHERE s.media = m)
+              AND NOT EXISTS (SELECT 1 FROM IngredientEntity         i WHERE i.icon  = m)
+              AND NOT EXISTS (SELECT 1 FROM RecipeListEntity         l WHERE l.cover = m)
+            """)
+    List<MediaEntity> findUnattachedUploadedBy(@Param("userId") String userId);
 }

@@ -4,9 +4,11 @@ import ilenreste.unpeu.recettesback.api.UsersApi;
 import ilenreste.unpeu.recettesback.exceptions.ForbiddenOperationException;
 import ilenreste.unpeu.recettesback.exceptions.handlers.UserExceptionHandler;
 import ilenreste.unpeu.recettesback.models.users.requests.CreateUserRequest;
+import ilenreste.unpeu.recettesback.models.users.requests.DeleteAccountRequest;
 import ilenreste.unpeu.recettesback.models.users.requests.ResetPasswordRequest;
 import ilenreste.unpeu.recettesback.models.users.requests.UpdateUserRequest;
 import ilenreste.unpeu.recettesback.models.users.responses.UserResponse;
+import ilenreste.unpeu.recettesback.services.users.AccountDeletionService;
 import ilenreste.unpeu.recettesback.services.users.CurrentUserService;
 import ilenreste.unpeu.recettesback.services.users.PasswordResetService;
 import ilenreste.unpeu.recettesback.services.users.UserService;
@@ -37,12 +39,14 @@ public class UserController implements UsersApi {
     private final UserService userService;
     private final PasswordResetService passwordResetService;
     private final CurrentUserService currentUserService;
+    private final AccountDeletionService accountDeletionService;
 
     public UserController(UserService userService, PasswordResetService passwordResetService,
-                          CurrentUserService currentUserService) {
+                          CurrentUserService currentUserService, AccountDeletionService accountDeletionService) {
         this.userService = userService;
         this.passwordResetService = passwordResetService;
         this.currentUserService = currentUserService;
+        this.accountDeletionService = accountDeletionService;
     }
 
     @Override
@@ -72,6 +76,22 @@ public class UserController implements UsersApi {
                         "You must be signed in to update your account."));
         log.info("Updating user {}", userId);
         return ResponseEntity.ok(userService.updateUser(userId, request));
+    }
+
+    /**
+     * Deletes <strong>the calling account</strong>, confirmed by its current password, and answers {@code 204}. Every
+     * refusal is a typed exception mapped centrally; see {@link AccountDeletionService} and docs/account-deletion.md.
+     */
+    @Override
+    public ResponseEntity<Void> deleteOwnAccount(DeleteAccountRequest request) {
+        String userId = currentUserService.currentUserId()
+                .orElseThrow(() -> new ForbiddenOperationException(
+                        "You must be signed in to delete your account."));
+        log.info("Deleting user {} at their request", userId);
+        accountDeletionService.deleteOwnAccount(userId, request);
+        // Here rather than in the service: this line runs after the transaction has committed.
+        log.info("Deleted user {}", userId);
+        return ResponseEntity.noContent().build();
     }
 
     /**

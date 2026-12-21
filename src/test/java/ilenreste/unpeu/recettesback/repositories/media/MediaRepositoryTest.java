@@ -124,4 +124,21 @@ class MediaRepositoryTest {
 
         assertThat(mediaRepository.totalBytesUploadedBy(owner.getId()) - before).isEqualTo(photo.getSizeBytes());
     }
+
+    /** For the deletion of an account: its uploads that nothing references, at any age, and nobody else's. */
+    @Test
+    void theUnattachedUploadsOfAMember_areOnlyTheirs_andOnlyTheUnreferencedOnes() {
+        MediaEntity abandoned = fixtures.media();
+        MediaEntity onARecipe = fixtures.media();
+        fixtures.recipeWithCovers("Tarte", onARecipe);
+        MediaEntity listPhoto = coverOf(fixtures.list(owner, "Desserts"));
+        UserEntity someoneElse = fixtures.user("someone-else");
+        fixtures.authenticateAs(someoneElse);
+        MediaEntity theirs = fixtures.media();
+        entityManager.clear();
+
+        assertThat(mediaRepository.findUnattachedUploadedBy(owner.getId())).extracting(MediaEntity::getId)
+                .containsExactly(abandoned.getId())
+                .doesNotContain(onARecipe.getId(), listPhoto.getId(), theirs.getId());
+    }
 }

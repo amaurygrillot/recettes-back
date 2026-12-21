@@ -245,7 +245,8 @@ The API is a stateless resource server that also issues its own JWTs (self-conta
 3. Every other request is authenticated by `JwtAuthenticationFilter`, added before
    `UsernamePasswordAuthenticationFilter` in `SecurityFilterConfig`. It reads the `Authorization: Bearer <token>`
    header itself, decodes it with the `JwtDecoder`, maps the `roles` claim to `ROLE_*` `GrantedAuthority`s, and puts a
-   `JwtAuthenticationToken` in the `SecurityContextHolder`. Controllers read identity back out via
+   `JwtAuthenticationToken` in the `SecurityContextHolder`. The decoder also runs `AccountExistsValidator`, so the token
+   of a deleted account fails like an expired one (401; see [docs/account-deletion.md](docs/account-deletion.md)). Controllers read identity back out via
    `@AuthenticationPrincipal Jwt` and `jwt.getClaims().get("userId")` (see `UserController.updateUser`) rather than
    through `CustomUserDetails`, which is only used during the login step.
 4. **The filter authenticates when it can and declines to decide when it cannot.** A missing or non-`Bearer`
