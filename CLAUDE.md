@@ -210,7 +210,7 @@ Each of those five holds one kind of thing, and `configuration` is the one that 
 this class declare a bean or wire something?** If not, it is not configuration:
 
 - `configuration` — `@Configuration` classes and nothing else: `SecurityFilterConfig`, `SecurityBeansConfig`,
-  `RsaKeyConfig`, `JwtIssuerConfig`, `CorsConfig`, `JpaAuditingConfig`, `OpenApiConfig`, `SchedulingConfig` (`@EnableScheduling`, for the orphan media purge), `TimeConfig`. The last one's only bean is the `Clock`:
+  `RsaKeyConfig`, `JwtIssuerConfig`, `CorsConfig`, `JpaAuditingConfig`, `OpenApiConfig`, `SchedulingConfig` (`@EnableScheduling`, for the orphan media and data retention purges), `TimeConfig`. The last one's only bean is the `Clock`:
   anything reasoning about a *window* of time (`UploadRateLimiter`, `AuthenticationRateLimiter`) injects it, because a test that cannot move the
   clock can only assert a window by waiting it out.
 - `properties` — `@ConfigurationProperties` records. Bound data, no logic, no beans; picked up by the

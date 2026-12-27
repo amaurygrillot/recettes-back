@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -66,6 +67,19 @@ class AccountDeletionServiceTest {
         order.verify(recipeService).deleteAllAuthoredBy("user-1");
         order.verify(mediaService).deleteUnattachedUploadedBy("user-1");
         order.verify(usersRepository).delete(user);
+    }
+
+    @Test
+    void deleteReportsWhatWentWithTheAccount() {
+        UserEntity user = account("waiting-1", "USER");
+        when(recipeListService.deleteAllOwnedBy("waiting-1")).thenReturn(2);
+        when(recipeService.deleteAllAuthoredBy("waiting-1")).thenReturn(3);
+        when(mediaService.deleteUnattachedUploadedBy("waiting-1")).thenReturn(4);
+
+        assertThat(service.delete(user)).isEqualTo(new AccountDeletionService.DeletedContent(2, 3, 4));
+
+        verify(usersRepository).delete(user);
+        verifyNoInteractions(passwordEncoder);
     }
 
     @Test

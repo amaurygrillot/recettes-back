@@ -70,6 +70,9 @@ server errors behind this endpoint's deliberately uninformative response. See
 | `app.mail.from`                           | `From:` address on the reset email                                            | `no-reply@recettes.local`              |
 | `spring.mail.*`                           | Standard Spring Boot SMTP settings                                            | placeholder, needs real credentials    |
 
+A used token is deleted at once; an unused one is deleted by the hourly purge once it has expired
+([data-retention.md](data-retention.md)).
+
 The default is the Vite dev server, where the front end runs during development (not the API itself: the link must open
 the page that calls `PUT /users/reinit-password`). Override it with `FRONTEND_RESET_URL` in the environment or the local
 `.env` (see [.env.example](../.env.example)); the link keeps its `<url>?token=...&email=...` shape whatever the base is.
