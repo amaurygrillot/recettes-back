@@ -4,6 +4,7 @@ import ilenreste.unpeu.recettesback.entities.users.PasswordResetTokenEntity;
 import ilenreste.unpeu.recettesback.entities.users.UserEntity;
 import ilenreste.unpeu.recettesback.exceptions.PasswordResetFailedException;
 import ilenreste.unpeu.recettesback.repositories.users.PasswordResetTokenRepository;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +26,7 @@ import java.util.HexFormat;
  * reset an account. A row is deleted as soon as it is looked up for consumption
  * (valid or not), so a token can only ever be used once.
  */
+@Log4j2
 @Service
 public class PasswordResetTokenService {
 
@@ -84,6 +86,19 @@ public class PasswordResetTokenService {
         if (entity.getExpiresAt().isBefore(Instant.now())) {
             throw new PasswordResetFailedException("Invalid or expired password reset token");
         }
+    }
+
+    /**
+     * Deletes the tokens that expired before {@code now}: one consumed is deleted already, and one expired opens nothing
+     * and answers the same as an unknown one, so keeping it serves nothing (docs/data-retention.md).
+     *
+     * @return how many were deleted
+     */
+    @Transactional
+    public int purgeExpiredBefore(Instant now) {
+        int deleted = tokenRepository.deleteExpiredBefore(now);
+        log.info("Purged {} password reset tokens expired before {}", deleted, now);
+        return deleted;
     }
 
     private String hash(String rawToken) {

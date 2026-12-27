@@ -32,7 +32,10 @@ gate that actually stops that. The alternatives:
   - `POST /admin/registrations/{id}/approval`: lets the account in (`approved_at` = now). `404` if no account with
     that id waits (already approved included).
   - `DELETE /admin/registrations/{id}`: deletes a waiting account, which frees its username and e-mail. `404` for an
-    approved account: this is not account deletion, which does not exist yet.
+    approved account: its holder deletes it themself ([account-deletion.md](account-deletion.md)). Both go by
+    `AccountDeletionService.delete`.
+- An account nobody approves is deleted **30 days** after it was created, by the same path
+  ([data-retention.md](data-retention.md)).
 - Accounts that existed before the change were approved by the migration `V2__account_approval.sql`.
 
 There is no screen for it yet: the routes are called by hand (`src/test/requests/account-approval.http`), or from
