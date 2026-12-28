@@ -50,8 +50,8 @@ console configuration (`defaults.xml`, `console-appender.xml`), so the line form
 Why in the layout and not at each call:
 
 - **every logger is covered**, Spring's and the libraries' included, and there is no call site to forget;
-- the alternative, JSON logs (`logging.structured.format.console`), escapes by construction but changes the format that
-  the server's alerts and a human reading `docker logs` rely on, for one property.
+- the alternative, JSON logs (`logging.structured.format.console`), escapes by construction but changes the format every
+  reader of `docker logs` and `journalctl` knows, for one property.
 
 The stack trace of a logged exception (`%wEx`) is still several lines: it has to be. An exception's *message* is part of
 its first line there and is not escaped; the handlers that log client-caused exceptions do not log the exception
