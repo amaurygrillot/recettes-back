@@ -203,8 +203,9 @@ their only caller.
 cross-cutting — `SecurityFilterConfig` is not a recipes class or a users class, and `ResourceNotFoundException` is
 thrown by every domain. Splitting *them* that way would produce single-class packages that answer no question. Four of
 the five are flat; `exceptions` has one sub-package, for the reason below. `ratelimit` (`SlidingWindowLimiter`, the
-counting behind every rate limit) and `validation` (custom constraints) are cross-cutting in the same way: tools, not
-domains, used by the services of several domains.
+counting behind every rate limit), `validation` (custom constraints) and `logging` (the Logback converter that escapes
+CR/LF in every log message, wired by `logback-spring.xml`, see [docs/security-logging.md](docs/security-logging.md)) are
+cross-cutting in the same way: tools, not domains.
 
 Each of those five holds one kind of thing, and `configuration` is the one that attracts strays. The test is **does
 this class declare a bean or wire something?** If not, it is not configuration:

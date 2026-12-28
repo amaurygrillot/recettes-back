@@ -13,7 +13,7 @@ to visitors. **When a number here changes, the page changes with it.**
 | An approved account and what it holds (recipes, lists, pictures) | as long as the account exists | deleted with it, when its holder deletes it | `AccountDeletionService`, [account-deletion.md](account-deletion.md) |
 | An account **waiting for approval** | **30 days** after it was created | deleted by the purge | `RetentionPurge` → `RegistrationService.purgeWaitingCreatedBefore` |
 | A password-reset token, **used** | not kept | deleted when it is used | `PasswordResetTokenService.consumeToken` |
-| A password-reset token, **unused** | until it expires (**15 minutes**) | deleted by the next purge, so **an hour** later at most | `RetentionPurge` → `PasswordResetTokenService.purgeExpiredBefore` |
+| A password-reset token, **unused** | until it expires (**10 minutes**) | deleted by the next purge, so **an hour** later at most | `RetentionPurge` → `PasswordResetTokenService.purgeExpiredBefore` |
 | A picture uploaded and attached to nothing | 24 hours | deleted by the orphan purge | `MediaOrphanPurge`, [media-storage.md](media-storage.md) |
 | The rate-limit counters (they hold client IP addresses) | an hour at most, in memory | forgotten, and gone on every restart | [rate-limiting.md](rate-limiting.md) |
 | The back end's logs | about 30 MB per container, oldest lines first | rotated away | recettes-infra, see [below](#logs) |
@@ -61,7 +61,7 @@ If the site ever opened beyond people the administrator knows, this decision wou
 
 ## Password-reset tokens: deleted once used or expired
 
-A token opens one password reset, once, for 15 minutes ([password-reset.md](password-reset.md)). Only its SHA-256 hash
+A token opens one password reset, once, for 10 minutes ([password-reset.md](password-reset.md)). Only its SHA-256 hash
 is stored. **A used token** was already deleted at the moment it was used. **An expired, unused token** opens nothing
 any more, and `consumeToken` answers the same way whether its row is still there or not. So there is no reason to keep
 it any time at all after it expires: `RetentionPurge.purgeExpiredResetTokens` deletes, every hour, every token whose
@@ -71,8 +71,9 @@ unused token stayed in the table until its account asked for another one or was 
 ## Logs
 
 **What the back end's logs may contain**: the ids (UUIDs) of the accounts, recipes, lists and pictures involved in an
-operation, counts and durations, and error details. **The client's IP address** appears only when a rate limit refuses
-a request (`AuthenticationRateLimiter`, `warn`). They must never contain a password or a hash of one, a token (reset
+operation, counts and durations, and error details. **The client's IP address** appears only on the security events
+of [security-logging.md](security-logging.md): a login, a refused login, a rate-limit refusal, a credential change or
+reset, an access denial, a broken token. They must never contain a password or a hash of one, a token (reset
 link, JWT), an e-mail address, a username, a first or last name, or a recipe's content. The privacy page promises
 exactly that (« ni ton mot de passe, ni ton adresse e-mail, ni ton nom d'utilisateur »), so **a new log line names an
 account by its id, never by what identifies it to a person**.

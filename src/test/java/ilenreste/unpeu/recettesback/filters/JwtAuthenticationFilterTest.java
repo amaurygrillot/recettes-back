@@ -20,6 +20,10 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import java.time.Instant;
 import java.util.List;
 
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -31,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestRestTemplate
+@ExtendWith(OutputCaptureExtension.class)
 class JwtAuthenticationFilterTest {
 
     @Autowired
@@ -133,13 +138,32 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    void protectedEndpoint_returns403_whenTokenIsValidButMissingRequiredRole() {
+    void protectedEndpoint_returns403_whenTokenIsValidButMissingRequiredRole(CapturedOutput output) {
         HttpHeaders headers = new HttpHeaders();
         headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + mintToken(account.id()));
 
         ResponseEntity<String> response = callProtectedEndpoint(headers);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        // Security audit SEC-009: a denial names the caller, by id.
+        assertThat(output).contains("Access denied for PUT /users/update to user " + account.id() + " from ");
+    }
+
+    /**
+     * Security audit SEC-009: a garbage bearer token costs one short line, not a stack trace, so that sending
+     * "Bearer x" in a loop cannot flush the log's history out of its rotation.
+     */
+    @Test
+    void anUndecodableToken_isLoggedOnOneLine_withoutAStackTrace(CapturedOutput output) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.AUTHORIZATION, "Bearer not-a-real-jwt");
+
+        callProtectedEndpoint(headers);
+
+        assertThat(output).contains("Rejecting PUT /users/update from ")
+                .contains(": undecodable bearer token (BadJwtException)")
+                .doesNotContain("oauth2.jwt.BadJwtException:")
+                .doesNotContain("not-a-real-jwt");
     }
 
     @Test

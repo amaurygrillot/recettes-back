@@ -10,6 +10,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AccountStatusException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.stereotype.Component;
@@ -94,7 +96,7 @@ public class ProblemDetailErrorResponder implements AuthenticationEntryPoint, Ac
                          AuthenticationException authenticationException) throws IOException {
         if (authenticationException instanceof BadCredentialsException
                 || authenticationException instanceof AccountStatusException) {
-            log.warn("Login rejected on {}: {}", request.getRequestURI(),
+            log.warn("Login rejected on {} from {}: {}", request.getRequestURI(), request.getRemoteAddr(),
                     authenticationException.getClass().getSimpleName());
             write(request, response, HttpStatus.UNAUTHORIZED, INVALID_CREDENTIALS_DETAIL);
             return;
@@ -106,8 +108,19 @@ public class ProblemDetailErrorResponder implements AuthenticationEntryPoint, Ac
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response,
                        AccessDeniedException accessDeniedException) throws IOException {
-        log.warn("Access denied for {} {}", request.getMethod(), request.getRequestURI());
+        // Who and from where (security audit SEC-009): a member probing the admin routes is told apart from a bug.
+        log.warn("Access denied for {} {} to user {} from {}", request.getMethod(), request.getRequestURI(),
+                callerId(), request.getRemoteAddr());
         write(request, response, HttpStatus.FORBIDDEN, FORBIDDEN_DETAIL);
+    }
+
+    /** The {@code userId} claim of the caller's token; "anonymous" without one. */
+    private static String callerId() {
+        if (SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken token) {
+            String userId = token.getToken().getClaimAsString("userId");
+            return userId == null ? "unknown" : userId;
+        }
+        return "anonymous";
     }
 
     private void write(HttpServletRequest request, HttpServletResponse response,

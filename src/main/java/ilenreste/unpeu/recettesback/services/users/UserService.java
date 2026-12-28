@@ -15,12 +15,15 @@ import ilenreste.unpeu.recettesback.repositories.users.UserRolesRepository;
 import ilenreste.unpeu.recettesback.repositories.users.UsersRepository;
 import lombok.extern.log4j.Log4j2;
 import org.jspecify.annotations.NullMarked;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Accounts.
@@ -46,10 +49,15 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final UserMapper mapper;
     private final AuthenticationRateLimiter rateLimiter;
+    private final PasswordResetTokenService resetTokens;
+    private final ClientAddressResolver clientAddress;
+    private final ApplicationEventPublisher events;
 
     public UserService(
             UsersRepository usersRepository, RolesRepository rolesRepository, UserRolesRepository userRolesRepository,
-            PasswordEncoder passwordEncoder, UserMapper mapper, AuthenticationRateLimiter rateLimiter
+            PasswordEncoder passwordEncoder, UserMapper mapper, AuthenticationRateLimiter rateLimiter,
+            PasswordResetTokenService resetTokens, ClientAddressResolver clientAddress,
+            ApplicationEventPublisher events
     ) {
         this.usersRepository = usersRepository;
         this.rolesRepository = rolesRepository;
@@ -57,6 +65,9 @@ public class UserService {
         this.passwordEncoder = passwordEncoder;
         this.mapper = mapper;
         this.rateLimiter = rateLimiter;
+        this.resetTokens = resetTokens;
+        this.clientAddress = clientAddress;
+        this.events = events;
     }
 
     /**
@@ -133,9 +144,17 @@ public class UserService {
      * user one field and costs an attacker the one thing a stolen token does not
      * carry.
      * <p>
+     * <h2>And so does changing the username</h2>
+     * The username is what logs in. Renamed by a stolen token, the account is lost to its owner, who no longer
+     * knows the name to type, and the old name is free for anyone to take (security audit SEC-014). Re-sending the
+     * current username is not a rename and asks for nothing.
+     * <p>
      * The other fields are deliberately <em>not</em> gated. A wrong firstname is
      * an annoyance the owner can undo; demanding a password to fix a typo would
      * train people to type it into whatever asks.
+     * <p>
+     * A password or email change also deletes any outstanding password-reset token, so a reset link mailed before
+     * the change no longer opens the account (security audit SEC-011, docs/credential-changes.md).
      * <p>
      * <strong>This is not the forgotten-password path.</strong> Somebody who has
      * forgotten their password cannot present it, so requiring it here would
@@ -151,7 +170,7 @@ public class UserService {
      *                                     than a silent no-op, which would tell a
      *                                     caller their change was applied when
      *                                     there was nothing to apply it to
-     * @throws ForbiddenOperationException if a password or email change arrives
+     * @throws ForbiddenOperationException if a username, password or email change arrives
      *                                     without the current password, or with the
      *                                     wrong one. 403 and not 400: the payload is
      *                                     well formed, the caller just has not proved
@@ -167,11 +186,14 @@ public class UserService {
                 .orElseThrow(() -> ResourceNotFoundException.of("user", userId));
 
         boolean changesCredentials = request.password().isPresent() || request.email().isPresent();
-        if (changesCredentials) {
+        boolean renames = renames(user, request.username());
+        if (changesCredentials || renames) {
             requireCurrentPassword(user, request.currentPassword());
         }
         requireUnusedUsername(user, request.username());
         requireUnusedEmail(user, request.email());
+        // Read before the change: an e-mail change is announced to the old address, the one a hijacked account warns.
+        String emailBefore = user.getEmail();
 
         request.email().ifPresent(user::setEmail);
         request.firstname().ifPresent(user::setFirstname);
@@ -181,11 +203,20 @@ public class UserService {
 
         UserEntity saved = usersRepository.save(user);
         if (changesCredentials) {
-            // Logged explicitly, and at warn: "the password or the email changed" is the line an
-            // owner reporting a hijacked account needs found, and "Updated user {id}" does not say
-            // it. Neither value is logged - the point is that it changed, not what to.
-            log.warn("Credentials changed for user {} (password: {}, email: {})", saved.getId(),
-                    request.password().isPresent(), request.email().isPresent());
+            // In the same transaction: a reset link mailed before the change dies with the old password or address.
+            resetTokens.revokeAll(saved);
+        }
+        if (changesCredentials || renames) {
+            // Logged explicitly, and at warn: "the password, the email or the username changed, from where" is the
+            // line an owner reporting a hijacked account needs found, and "Updated user {id}" does not say it. No
+            // value is logged - the point is that it changed, not what to (security audit SEC-009).
+            log.warn("Credentials changed for user {} from {} (password: {}, email: {}, username: {})", saved.getId(),
+                    clientAddress.currentAddress(), request.password().isPresent(), request.email().isPresent(),
+                    renames);
+            Set<AccountChange> changes = changesOf(request, emailBefore, renames);
+            if (!changes.isEmpty()) { // empty when the "new" e-mail is the current one: nothing to announce
+                events.publishEvent(new AccountChangedEvent(saved.getId(), emailBefore, changes));
+            }
         }
         log.info("Updated user {}", saved.getId());
         return mapper.toResponse(saved);
@@ -207,7 +238,10 @@ public class UserService {
     public UserResponse applyNewPassword(UserEntity user, String newPassword) {
         user.setPassword(passwordEncoder.encode(newPassword));
         UserEntity saved = usersRepository.save(user);
-        log.warn("Password reset applied for user {} via a one-time token", saved.getId());
+        log.warn("Password reset applied for user {} from {} via a one-time token", saved.getId(),
+                clientAddress.currentAddress());
+        events.publishEvent(new AccountChangedEvent(saved.getId(), saved.getEmail(),
+                Set.of(AccountChange.PASSWORD_RESET)));
         return mapper.toResponse(saved);
     }
 
@@ -221,11 +255,27 @@ public class UserService {
                 .filter(supplied -> passwordEncoder.matches(supplied, user.getPassword()))
                 .isPresent();
         if (!proved) {
-            log.warn("Refusing a credential change for user {}: the current password was not proved",
-                    user.getId());
+            log.warn("Refusing a credential change for user {} from {}: the current password was not proved",
+                    user.getId(), clientAddress.currentAddress());
             throw new ForbiddenOperationException(
-                    "Changing your password or email requires your current password.");
+                    "Changing your username, password or email requires your current password.");
         }
+    }
+
+    /** What a credential change changed, for the notice (security audit SEC-030). */
+    private static Set<AccountChange> changesOf(UpdateUserRequest request, String emailBefore, boolean renames) {
+        Set<AccountChange> changes = EnumSet.noneOf(AccountChange.class);
+        request.password().ifPresent(changed -> changes.add(AccountChange.PASSWORD));
+        request.email().filter(email -> !email.equals(emailBefore)).ifPresent(changed -> changes.add(AccountChange.EMAIL));
+        if (renames) {
+            changes.add(AccountChange.USERNAME);
+        }
+        return changes;
+    }
+
+    /** Re-sending the username the account already has is no change, and needs no password. */
+    private static boolean renames(UserEntity user, Optional<String> username) {
+        return username.filter(requested -> !requested.equals(user.getUsername())).isPresent();
     }
 
     /**
