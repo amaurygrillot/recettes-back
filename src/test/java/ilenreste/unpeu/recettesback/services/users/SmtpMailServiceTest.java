@@ -7,6 +7,9 @@ import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
@@ -54,7 +57,27 @@ class SmtpMailServiceTest {
         ArgumentCaptor<SimpleMailMessage> sent = ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mailSender).send(sent.capture());
         assertThat(sent.getValue().getText())
-                .contains(RESET_URL + "?token=raw-token&email=jane@example.com");
+                .contains(RESET_URL + "?token=raw-token&email=jane%40example.com");
+    }
+
+    /**
+     * Security audit SEC-031: unencoded, the "+" of a plus-address reads as a space on the reset page, and a "&" or
+     * "#" cuts the address short, so the member can never reset. The link is decoded here as a browser decodes it
+     * (form encoding, where "+" is a space), which is what the front end's URLSearchParams does.
+     */
+    @Test
+    void sendPasswordResetEmail_encodesTheEmail_soThatAPlusAddressSurvivesTheRoundTrip() {
+        mailService.sendPasswordResetEmail("a+b&c#d@example.org", "raw-token");
+
+        ArgumentCaptor<SimpleMailMessage> sent = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender).send(sent.capture());
+        String link = sent.getValue().getText().lines()
+                .filter(line -> line.startsWith(RESET_URL))
+                .findFirst().orElseThrow();
+        String query = link.substring(link.indexOf('?') + 1);
+        assertThat(query.split("&"))
+                .extracting(parameter -> URLDecoder.decode(parameter, StandardCharsets.UTF_8))
+                .containsExactly("token=raw-token", "email=a+b&c#d@example.org");
     }
 
     @Test
