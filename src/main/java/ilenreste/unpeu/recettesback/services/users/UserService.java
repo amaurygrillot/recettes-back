@@ -47,11 +47,12 @@ public class UserService {
     private final UserMapper mapper;
     private final AuthenticationRateLimiter rateLimiter;
     private final PasswordResetTokenService resetTokens;
+    private final ClientAddressResolver clientAddress;
 
     public UserService(
             UsersRepository usersRepository, RolesRepository rolesRepository, UserRolesRepository userRolesRepository,
             PasswordEncoder passwordEncoder, UserMapper mapper, AuthenticationRateLimiter rateLimiter,
-            PasswordResetTokenService resetTokens
+            PasswordResetTokenService resetTokens, ClientAddressResolver clientAddress
     ) {
         this.usersRepository = usersRepository;
         this.rolesRepository = rolesRepository;
@@ -60,6 +61,7 @@ public class UserService {
         this.mapper = mapper;
         this.rateLimiter = rateLimiter;
         this.resetTokens = resetTokens;
+        this.clientAddress = clientAddress;
     }
 
     /**
@@ -178,7 +180,8 @@ public class UserService {
                 .orElseThrow(() -> ResourceNotFoundException.of("user", userId));
 
         boolean changesCredentials = request.password().isPresent() || request.email().isPresent();
-        if (changesCredentials || renames(user, request.username())) {
+        boolean renames = renames(user, request.username());
+        if (changesCredentials || renames) {
             requireCurrentPassword(user, request.currentPassword());
         }
         requireUnusedUsername(user, request.username());
@@ -194,11 +197,14 @@ public class UserService {
         if (changesCredentials) {
             // In the same transaction: a reset link mailed before the change dies with the old password or address.
             resetTokens.revokeAll(saved);
-            // Logged explicitly, and at warn: "the password or the email changed" is the line an
-            // owner reporting a hijacked account needs found, and "Updated user {id}" does not say
-            // it. Neither value is logged - the point is that it changed, not what to.
-            log.warn("Credentials changed for user {} (password: {}, email: {})", saved.getId(),
-                    request.password().isPresent(), request.email().isPresent());
+        }
+        if (changesCredentials || renames) {
+            // Logged explicitly, and at warn: "the password, the email or the username changed, from where" is the
+            // line an owner reporting a hijacked account needs found, and "Updated user {id}" does not say it. No
+            // value is logged - the point is that it changed, not what to (security audit SEC-009).
+            log.warn("Credentials changed for user {} from {} (password: {}, email: {}, username: {})", saved.getId(),
+                    clientAddress.currentAddress(), request.password().isPresent(), request.email().isPresent(),
+                    renames);
         }
         log.info("Updated user {}", saved.getId());
         return mapper.toResponse(saved);
@@ -220,7 +226,8 @@ public class UserService {
     public UserResponse applyNewPassword(UserEntity user, String newPassword) {
         user.setPassword(passwordEncoder.encode(newPassword));
         UserEntity saved = usersRepository.save(user);
-        log.warn("Password reset applied for user {} via a one-time token", saved.getId());
+        log.warn("Password reset applied for user {} from {} via a one-time token", saved.getId(),
+                clientAddress.currentAddress());
         return mapper.toResponse(saved);
     }
 
@@ -234,8 +241,8 @@ public class UserService {
                 .filter(supplied -> passwordEncoder.matches(supplied, user.getPassword()))
                 .isPresent();
         if (!proved) {
-            log.warn("Refusing a credential change for user {}: the current password was not proved",
-                    user.getId());
+            log.warn("Refusing a credential change for user {} from {}: the current password was not proved",
+                    user.getId(), clientAddress.currentAddress());
             throw new ForbiddenOperationException(
                     "Changing your username, password or email requires your current password.");
         }
