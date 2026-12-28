@@ -1122,3 +1122,29 @@ Authorization: Bearer {{authorToken}}
 ###
 DELETE {{baseUrl}}/recipes/{{noYieldRecipeId}}
 Authorization: Bearer {{authorToken}}
+
+### L1. Create with one step more than the limit (101) -> 400 Bad Request
+### Security audit SEC-015: lists and rich text are bounded (RecipeLimits, docs/recipes-domain-model.md):
+### 100 steps, 20 groups of 50 lines, 10 cover pictures, 10 per step, 20 categories, 30 tags,
+### 20 000 characters of HTML per introduction, step and recommendations. The steps are built by the
+### pre-request script (IntelliJ HTTP Client syntax).
+< {%
+    const step = JSON.stringify({instruction: "Mélanger"});
+    request.variables.set("tooManySteps", Array(101).fill(step).join(","));
+%}
+POST {{baseUrl}}/recipes
+Authorization: Bearer {{authorToken}}
+Content-Type: application/json
+
+{
+  "title": "Recette sans fin",
+  "categoryIds": ["{{categoryId}}"],
+  "ingredientGroups": [{"ingredients": [{"ingredientId": "{{ingredientId}}"}]}],
+  "steps": [{{tooManySteps}}]
+}
+
+> {%
+    client.test("Returns 400 past the step limit", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}

@@ -1,5 +1,6 @@
 package ilenreste.unpeu.recettesback.models.recipes.requests;
 
+import jakarta.validation.constraints.Size;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -19,8 +20,10 @@ import java.util.List;
 public record RecipeStepRequest(
 
         @NotBlank
+        @Size(max = RecipeLimits.RICH_TEXT_MAX_LENGTH)
         String instruction,
 
+        @Size(max = RecipeLimits.PICTURES_PER_STEP_MAX)
         @JsonProperty(required = false)
         List<@Valid RecipePictureRequest> pictures
 ) {

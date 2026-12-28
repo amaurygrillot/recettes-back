@@ -51,6 +51,7 @@ public class RecipeCoverPictureEntity {
     @Column(nullable = false)
     private int position;
 
-    @Column
+    /** 500, as RecipePictureRequest allows (migration V5). */
+    @Column(length = 500)
     private String altText;
 }
