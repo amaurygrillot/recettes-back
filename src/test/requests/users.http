@@ -9,8 +9,8 @@
 ### said only "nothing threw": no id to follow, no Location to fetch, and no way to see what was
 ### actually persisted. The password hash and the `enabled` flag never cross - see UserResponse.
 ###
-### Changing the password or the email through THIS endpoint requires `currentPassword` as well -
-### see requests 9-14. Somebody who has FORGOTTEN their password obviously cannot supply it, and
+### Changing the password, the email or the username through THIS endpoint requires
+### `currentPassword` as well - see requests 9-18c. Somebody who has FORGOTTEN their password obviously cannot supply it, and
 ### that is a different flow: PUT /users/reinit-password, where the emailed one-time token is the
 ### proof instead. It lives in password-reset.http, with its own deliberately uninformative error
 ### handling, and it does not go through UpdateUserRequest at all.
@@ -354,13 +354,47 @@ Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "username": "someone-who-already-exists"
+  "username": "someone-who-already-exists",
+  "currentPassword": "{{password}}"
 }
 
 > {%
     client.test("Returns 409 (or 200 if that username is genuinely free in your database)", function () {
         client.assert(response.status === 409 || response.status === 200,
             "Expected 409 but got " + response.status);
+    });
+%}
+
+### 18b. Change the username with no currentPassword -> 403 Forbidden
+### Security audit SEC-014: the username is what logs in, so a rename by a stolen token locks the owner
+### out (they no longer know the name to type) and frees the old name for anyone. Re-sending the
+### current username is no rename and needs nothing.
+PUT {{baseUrl}}/users/update
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "username": "renamed-without-proof"
+}
+
+> {%
+    client.test("Returns 403 when a rename does not prove the password", function () {
+        client.assert(response.status === 403, "Expected 403 but got " + response.status);
+    });
+%}
+
+### 18c. Re-send the current username with no currentPassword -> 200 OK
+PUT {{baseUrl}}/users/update
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "username": "{{username}}"
+}
+
+> {%
+    client.test("Returns 200: the same username is no rename", function () {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
     });
 %}
 

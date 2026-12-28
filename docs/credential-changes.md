@@ -1,4 +1,4 @@
-# Changing a password or an email
+# Changing a password, an email or a username
 
 Two different flows set a password, and they prove identity in two different ways. Keeping them separate is the whole
 design, so this is written down rather than left to be re-derived from the code.
@@ -14,7 +14,7 @@ It did not, and that was the hole. A bearer token proves the caller held a valid
 It does not prove they are the account holder, and for most fields that distinction does not matter much — a wrong
 `firstname` is an annoyance the owner can undo.
 
-Two fields are different, because a change to either outlives the token that authorised it:
+Three fields are different, because a change to any of them outlives the token that authorised it:
 
 - **`password`** — the new password keeps working after the stolen token expires. The owner is locked out.
 - **`email`** — `POST /auth/reinit-password` mails the address stored on the account. Replace it and you have taken away
@@ -26,9 +26,17 @@ cannot recover: change the password, change the email, and the reset link now ar
 Re-entering the current password costs a legitimate user one field. It costs an attacker the one thing a stolen token
 does not carry.
 
+- **`username`** — it is what logs in. Renamed by a stolen token, the account is lost to its owner, who no longer
+  knows the name to type (the reset e-mail does not say it), and the old name is free for anyone to register
+  (security audit SEC-014). Only an actual rename is gated: re-sending the username the account already has asks for
+  nothing, so a client that sends the whole form does not need the password to fix a first name. The password is
+  checked before the uniqueness of the new name, so a stolen token cannot probe which usernames are taken either.
+
+A rename does not revoke the reset link (below): the link goes to the e-mail address, which has not changed.
+
 ### What is *not* gated, and why
 
-Only `password` and `email`. `username`, `firstname` and `lastname` go through untouched. Demanding a password to fix a
+`firstname` and `lastname` go through untouched. Demanding a password to fix a
 typo in a surname would train people to type their password into whatever asks for it, which is a worse security
 posture than the one it would be protecting.
 
@@ -40,6 +48,15 @@ use it, which is exactly what 403 means in this API (see [api-error-handling.md]
 A **missing** `currentPassword` and a **wrong** one answer identically, with the same message. Distinguishing them
 would make the endpoint a password oracle for whoever already holds the token — they could sit there testing guesses
 and read the difference off the status.
+
+### A credential change kills the outstanding reset link
+
+A password or email change through `PUT /users/update` also deletes the account's password-reset tokens
+(`PasswordResetTokenService.revokeAll`), in the same transaction. Before, a reset link mailed earlier still worked
+after the change: someone who had read the reset e-mail (a shared mailbox, a forwarded message) could take the account
+back from the owner who had just changed their password because of them (security audit SEC-011). A refused change
+(no or wrong current password) revokes nothing. A reset itself needs no extra step: consuming the token deletes it, and
+issuing one deletes any earlier one.
 
 ## Why the reset flow does not go through `updateUser`
 

@@ -46,10 +46,12 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final UserMapper mapper;
     private final AuthenticationRateLimiter rateLimiter;
+    private final PasswordResetTokenService resetTokens;
 
     public UserService(
             UsersRepository usersRepository, RolesRepository rolesRepository, UserRolesRepository userRolesRepository,
-            PasswordEncoder passwordEncoder, UserMapper mapper, AuthenticationRateLimiter rateLimiter
+            PasswordEncoder passwordEncoder, UserMapper mapper, AuthenticationRateLimiter rateLimiter,
+            PasswordResetTokenService resetTokens
     ) {
         this.usersRepository = usersRepository;
         this.rolesRepository = rolesRepository;
@@ -57,6 +59,7 @@ public class UserService {
         this.passwordEncoder = passwordEncoder;
         this.mapper = mapper;
         this.rateLimiter = rateLimiter;
+        this.resetTokens = resetTokens;
     }
 
     /**
@@ -133,9 +136,17 @@ public class UserService {
      * user one field and costs an attacker the one thing a stolen token does not
      * carry.
      * <p>
+     * <h2>And so does changing the username</h2>
+     * The username is what logs in. Renamed by a stolen token, the account is lost to its owner, who no longer
+     * knows the name to type, and the old name is free for anyone to take (security audit SEC-014). Re-sending the
+     * current username is not a rename and asks for nothing.
+     * <p>
      * The other fields are deliberately <em>not</em> gated. A wrong firstname is
      * an annoyance the owner can undo; demanding a password to fix a typo would
      * train people to type it into whatever asks.
+     * <p>
+     * A password or email change also deletes any outstanding password-reset token, so a reset link mailed before
+     * the change no longer opens the account (security audit SEC-011, docs/credential-changes.md).
      * <p>
      * <strong>This is not the forgotten-password path.</strong> Somebody who has
      * forgotten their password cannot present it, so requiring it here would
@@ -151,7 +162,7 @@ public class UserService {
      *                                     than a silent no-op, which would tell a
      *                                     caller their change was applied when
      *                                     there was nothing to apply it to
-     * @throws ForbiddenOperationException if a password or email change arrives
+     * @throws ForbiddenOperationException if a username, password or email change arrives
      *                                     without the current password, or with the
      *                                     wrong one. 403 and not 400: the payload is
      *                                     well formed, the caller just has not proved
@@ -167,7 +178,7 @@ public class UserService {
                 .orElseThrow(() -> ResourceNotFoundException.of("user", userId));
 
         boolean changesCredentials = request.password().isPresent() || request.email().isPresent();
-        if (changesCredentials) {
+        if (changesCredentials || renames(user, request.username())) {
             requireCurrentPassword(user, request.currentPassword());
         }
         requireUnusedUsername(user, request.username());
@@ -181,6 +192,8 @@ public class UserService {
 
         UserEntity saved = usersRepository.save(user);
         if (changesCredentials) {
+            // In the same transaction: a reset link mailed before the change dies with the old password or address.
+            resetTokens.revokeAll(saved);
             // Logged explicitly, and at warn: "the password or the email changed" is the line an
             // owner reporting a hijacked account needs found, and "Updated user {id}" does not say
             // it. Neither value is logged - the point is that it changed, not what to.
@@ -224,8 +237,13 @@ public class UserService {
             log.warn("Refusing a credential change for user {}: the current password was not proved",
                     user.getId());
             throw new ForbiddenOperationException(
-                    "Changing your password or email requires your current password.");
+                    "Changing your username, password or email requires your current password.");
         }
+    }
+
+    /** Re-sending the username the account already has is no change, and needs no password. */
+    private static boolean renames(UserEntity user, Optional<String> username) {
+        return username.filter(requested -> !requested.equals(user.getUsername())).isPresent();
     }
 
     /**
