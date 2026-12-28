@@ -59,6 +59,18 @@ GET {{baseUrl}}/ingredients?page=0&size=20
     });
 %}
 
+### 3a. Search with a parameter that has no name -> 400 Bad Request, not 500
+### Security audit SEC-015 (found by ZAP): Tomcat cannot parse "&=" and throws; the request is
+### malformed, so 400 with a problem body. Some clients drop the nameless parameter before sending;
+### if this answers 200, send it with curl: curl -i "http://localhost:8080/ingredients?&="
+GET {{baseUrl}}/ingredients?namePrefix=farine&=&page=0
+
+> {%
+    client.test("Returns 400 for an unparsable query string", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
 ### 4. Ask for an absurd page size -> capped, not honoured
 ### spring.data.web.pageable.max-page-size is 100. Uncapped, ?size=100000 is a free denial of
 ### service on a VPS.

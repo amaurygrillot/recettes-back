@@ -25,6 +25,7 @@ public record RecipeIngredientGroupRequest(
         String title,
 
         @NotEmpty
+        @Size(max = RecipeLimits.INGREDIENTS_PER_GROUP_MAX)
         List<@Valid RecipeIngredientRequest> ingredients
 ) {
 }

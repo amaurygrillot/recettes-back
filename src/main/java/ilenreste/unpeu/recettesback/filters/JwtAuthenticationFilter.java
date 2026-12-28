@@ -121,10 +121,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         } catch (JwtException jwtException) {
             if (isCredentialEndpoint(request)) {
                 // Let the request through unauthenticated so the caller can get a working token.
-                log.debug("Ignoring an undecodable JWT on a credential endpoint", jwtException);
+                log.debug("Ignoring an undecodable JWT on a credential endpoint: {}",
+                        jwtException.getClass().getSimpleName());
             } else {
-                // Client-supplied input, and an expired token is a routine event: warn, not error.
-                log.warn("Rejecting request with an undecodable JWT", jwtException);
+                // Client-supplied input, and an expired token is a routine event: one short info line, no stack trace.
+                // A trace per request let anyone sending "Bearer x" in a loop flush the log's history out of its
+                // 3 x 10 MB in minutes (security audit SEC-009). Neither the token nor the decoder's message (which
+                // can quote its content) is logged: the exception type says expired, malformed or badly signed.
+                log.info("Rejecting {} {} from {}: undecodable bearer token ({})", request.getMethod(),
+                        request.getRequestURI(), request.getRemoteAddr(), jwtException.getClass().getSimpleName());
                 // Through the responder, not response.setStatus: a bare 401 carried no body and no
                 // content type, which made the single most common auth failure the one error in
                 // the API a client could not parse - and the expired-token case is exactly the one

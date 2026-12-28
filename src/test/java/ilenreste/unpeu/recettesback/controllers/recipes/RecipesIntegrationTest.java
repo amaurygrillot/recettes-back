@@ -28,6 +28,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import org.springframework.jdbc.core.JdbcTemplate;
+import ilenreste.unpeu.recettesback.models.recipes.requests.RecipeLimits;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -66,6 +69,8 @@ class RecipesIntegrationTest {
     private RecipesRepository recipesRepository;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private TestAccount author;
     private TestAccount otherUser;
@@ -213,6 +218,40 @@ class RecipesIntegrationTest {
         String read = restTemplate.getForObject("/recipes/" + id, String.class);
         assertThat(read).contains("Tout ensemble");
         assertThat(read).doesNotContain("Pour la pate", "Pour la garniture");
+    }
+
+    /**
+     * Security audit SEC-015: a recipe's lists and rich text are bounded ({@link RecipeLimits}). One step too many
+     * answers 400 with a problem body, before anything is written.
+     */
+    @Test
+    void refusesARecipeWithMoreStepsThanTheLimit() {
+        String steps = String.join(",", java.util.Collections.nCopies(RecipeLimits.STEPS_MAX + 1,
+                "{\"instruction\": \"Melanger\"}"));
+        ResponseEntity<String> response = restTemplate.postForEntity("/recipes", body("""
+                {"title": "Tarte", "categoryIds": ["%s"],
+                 "ingredientGroups": [{"ingredients": [{"ingredientId": "%s"}]}],
+                 "steps": [%s]}
+                """.formatted(categoryId, ingredientId, steps), authorToken), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
+    }
+
+    /**
+     * The 500 characters of alternative text the contract allows have to fit the columns, or a text of 256 to 500
+     * characters passes validation and fails at the insert as a 500 (SEC-015, migration V5). Read from the live
+     * schema, since Hibernate's validation does not compare widths.
+     */
+    @Test
+    void thePictureAltTextColumnsHoldWhatTheContractAllows() {
+        for (String table : List.of("recipe_cover_pictures", "recipe_step_pictures")) {
+            Integer width = jdbcTemplate.queryForObject("""
+                    select character_maximum_length from information_schema.columns
+                    where table_name = ? and column_name = 'alt_text'
+                    """, Integer.class, table);
+            assertThat(width).as(table).isGreaterThanOrEqualTo(500);
+        }
     }
 
     /**

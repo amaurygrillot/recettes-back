@@ -1,5 +1,6 @@
 package ilenreste.unpeu.recettesback.filters;
 
+import ilenreste.unpeu.recettesback.properties.JwtProperties;
 import ilenreste.unpeu.recettesback.repositories.users.RolesRepository;
 import ilenreste.unpeu.recettesback.repositories.users.UserRolesRepository;
 import ilenreste.unpeu.recettesback.repositories.users.UsersRepository;
@@ -20,6 +21,10 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import java.time.Instant;
 import java.util.List;
 
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -31,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestRestTemplate
+@ExtendWith(OutputCaptureExtension.class)
 class JwtAuthenticationFilterTest {
 
     @Autowired
@@ -38,6 +44,8 @@ class JwtAuthenticationFilterTest {
 
     @Autowired
     private JwtEncoder jwtEncoder;
+    @Autowired
+    private JwtProperties jwtProperties;
     @Autowired
     private UsersRepository usersRepository;
     @Autowired
@@ -61,9 +69,13 @@ class JwtAuthenticationFilterTest {
     }
 
     private String mintToken(String userId, String... roles) {
+        return mintTokenAs(jwtProperties.issuer(), userId, roles);
+    }
+
+    private String mintTokenAs(String issuer, String userId, String... roles) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer("self")
+                .issuer(issuer)
                 .issuedAt(now)
                 .expiresAt(now.plusSeconds(3600))
                 .subject("jane")
@@ -120,6 +132,15 @@ class JwtAuthenticationFilterTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
+    /** Security audit SEC-010: a well-signed token of another environment (the recette's, say) is refused here. */
+    @Test
+    void protectedEndpoint_returns401_whenTheTokenWasIssuedByAnotherEnvironment() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + mintTokenAs("https://other.example", account.id(), "USER"));
+
+        assertThat(callProtectedEndpoint(headers).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
     /** A well-signed, unexpired token of an account that no longer exists: see docs/account-deletion.md. */
     @Test
     void protectedEndpoint_returns401_whenTheTokensAccountDoesNotExist() {
@@ -133,13 +154,32 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    void protectedEndpoint_returns403_whenTokenIsValidButMissingRequiredRole() {
+    void protectedEndpoint_returns403_whenTokenIsValidButMissingRequiredRole(CapturedOutput output) {
         HttpHeaders headers = new HttpHeaders();
         headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + mintToken(account.id()));
 
         ResponseEntity<String> response = callProtectedEndpoint(headers);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        // Security audit SEC-009: a denial names the caller, by id.
+        assertThat(output).contains("Access denied for PUT /users/update to user " + account.id() + " from ");
+    }
+
+    /**
+     * Security audit SEC-009: a garbage bearer token costs one short line, not a stack trace, so that sending
+     * "Bearer x" in a loop cannot flush the log's history out of its rotation.
+     */
+    @Test
+    void anUndecodableToken_isLoggedOnOneLine_withoutAStackTrace(CapturedOutput output) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.AUTHORIZATION, "Bearer not-a-real-jwt");
+
+        callProtectedEndpoint(headers);
+
+        assertThat(output).contains("Rejecting PUT /users/update from ")
+                .contains(": undecodable bearer token (BadJwtException)")
+                .doesNotContain("oauth2.jwt.BadJwtException:")
+                .doesNotContain("not-a-real-jwt");
     }
 
     @Test
@@ -147,7 +187,7 @@ class JwtAuthenticationFilterTest {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<String> request = new HttpEntity<>("""
-                {"username":"","password":"Password123","email":"jane@example.com"}
+                {"username":"","password":"Password1234!","email":"jane@example.com"}
                 """, headers);
 
         ResponseEntity<String> response =

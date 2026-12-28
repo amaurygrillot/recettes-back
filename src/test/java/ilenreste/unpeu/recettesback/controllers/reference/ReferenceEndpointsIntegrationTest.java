@@ -27,6 +27,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -339,6 +343,28 @@ class ReferenceEndpointsIntegrationTest {
             assertThat(deleted.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         } finally {
             restTemplate.exchange("/ingredients/" + id, HttpMethod.DELETE, body(null, adminToken), String.class);
+        }
+    }
+
+    /**
+     * Security audit SEC-015: ZAP's API scan got a 500 from {@code GET /ingredients} with a query parameter whose
+     * name is empty ({@code &=}, the exact URLs below). Tomcat refuses to parse such a query string, so it is a 400,
+     * a malformed request, with the same problem body as any other.
+     */
+    @Test
+    void anUnparsableQueryStringIsABadRequest_notAServerError() throws Exception {
+        for (String query : List.of("?&=", "?=x",
+                "?namePrefix=namePrefix&=&direction=ASC&page=0&size=20",
+                "?namePrefix=namePrefix&sortBy=NAME&direction=ASC&page=0&=",
+                "?=&sortBy=NAME&direction=ASC&page=0&size=20")) {
+            // Not the TestRestTemplate: its URI parsing silently drops a parameter without a name, so the request
+            // under test would never be sent. The JDK client sends the URL exactly as written.
+            HttpResponse<String> response = HttpClient.newHttpClient().send(
+                    HttpRequest.newBuilder(URI.create(restTemplate.getRootUri() + "/ingredients" + query)).build(),
+                    HttpResponse.BodyHandlers.ofString());
+
+            assertThat(response.statusCode()).as(query + " -> " + response.body()).isEqualTo(400);
+            assertThat(response.body()).contains("The query string could not be parsed.");
         }
     }
 

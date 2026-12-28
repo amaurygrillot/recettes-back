@@ -176,6 +176,15 @@ comes from. `exceptions` was holding two kinds of thing: the types that **descri
 that **answer** one. The three move as a unit, for the reason above — splitting them is what the `@Order` argument
 rules out — so the only change is that they now sit together one level down, with the types left alone above them.
 
+### A query string Tomcat cannot parse is a `400`
+
+Tomcat 11 refuses a query string with a parameter that has no name (`?&=`, which ZAP's API scan sends): it throws
+`InvalidParameterException` on the first read of the parameters instead of skipping the chunk. That reached the
+catch-all as a 500 with a stack trace (security audit SEC-015). `ApiExceptionHandler.handleInvalidParameters` answers
+`400` with a fixed detail, « The query string could not be parsed. », and logs one line without the exception: its
+message quotes the client's bytes. A test cannot send such a URL through `TestRestTemplate`, whose URI parsing drops the
+nameless parameter before the request leaves; `ReferenceEndpointsIntegrationTest` uses the JDK's `HttpClient`.
+
 ### The retryable statuses
 
 Two handlers answer with a `Retry-After` header, and they are not interchangeable:

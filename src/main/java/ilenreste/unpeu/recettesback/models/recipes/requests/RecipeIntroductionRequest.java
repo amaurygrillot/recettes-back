@@ -1,5 +1,6 @@
 package ilenreste.unpeu.recettesback.models.recipes.requests;
 
+import jakarta.validation.constraints.Size;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 /**
@@ -31,7 +32,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
  * see {@code RecipeStepEntity} for why the column is {@code text} rather than
  * {@code varchar}.
  */
-public record RecipeIntroductionRequest(String text) {
+public record RecipeIntroductionRequest(@Size(max = RecipeLimits.RICH_TEXT_MAX_LENGTH) String text) {
 
     /**
      * Blank in the {@code String.isBlank} sense, treating a missing value as blank.

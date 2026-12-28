@@ -56,6 +56,17 @@ class PasswordResetTokenServiceTest {
     }
 
     @Test
+    void revokeAll_deletesEveryTokenOfTheUser() {
+        UserEntity user = new UserEntity();
+        user.setId("user-1");
+
+        tokenService.revokeAll(user);
+
+        verify(tokenRepository).deleteAllByUser(user);
+        verifyNoMoreInteractions(tokenRepository);
+    }
+
+    @Test
     void consumeToken_succeeds_forFreshlyIssuedToken() {
         UserEntity user = new UserEntity();
         user.setId("user-1");

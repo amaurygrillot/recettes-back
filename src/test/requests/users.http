@@ -9,8 +9,8 @@
 ### said only "nothing threw": no id to follow, no Location to fetch, and no way to see what was
 ### actually persisted. The password hash and the `enabled` flag never cross - see UserResponse.
 ###
-### Changing the password or the email through THIS endpoint requires `currentPassword` as well -
-### see requests 9-14. Somebody who has FORGOTTEN their password obviously cannot supply it, and
+### Changing the password, the email or the username through THIS endpoint requires
+### `currentPassword` as well - see requests 9-18c. Somebody who has FORGOTTEN their password obviously cannot supply it, and
 ### that is a different flow: PUT /users/reinit-password, where the emailed one-time token is the
 ### proof instead. It lives in password-reset.http, with its own deliberately uninformative error
 ### handling, and it does not go through UpdateUserRequest at all.
@@ -21,7 +21,7 @@
 
 @baseUrl = http://localhost:8080
 @username = jane
-@password = Password123
+@password = Password1234!
 @email = jane@example.com
 
 ### 1. Register -> 201 Created, with a Location header and the stored account
@@ -87,6 +87,76 @@ Content-Type: application/json
     });
 %}
 
+### 3c. Register with 11 characters, one under the minimum -> 400 Bad Request
+### Security audit SEC-013 (docs/password-policy.md): 12 to 128 characters, at most 72 bytes in UTF-8.
+POST {{baseUrl}}/users/create
+Content-Type: application/json
+
+{
+  "username": "eleven",
+  "password": "Abcdefgh12!",
+  "email": "eleven@example.com"
+}
+
+> {%
+    client.test("Returns 400 under 12 characters", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
+### 3d. Register with 40 accented letters (80 bytes in UTF-8) -> 400 Bad Request, not 500
+### BCrypt reads 72 bytes at most and refused them with an exception; now a validation failure.
+POST {{baseUrl}}/users/create
+Content-Type: application/json
+
+{
+  "username": "accents",
+  "password": "éééééééééééééééééééééééééééééééééééééééé",
+  "email": "accents@example.com"
+}
+
+> {%
+    client.test("Returns 400 over 72 bytes", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
+### 3e. Register with one of the most used passwords -> 400 Bad Request, typed
+### The problem's type is urn:recettes:problem:common-password, so the form can say it on the field.
+POST {{baseUrl}}/users/create
+Content-Type: application/json
+
+{
+  "username": "common",
+  "password": "qwerty123456",
+  "email": "common@example.com"
+}
+
+> {%
+    client.test("Returns 400 with the common-password type", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+        client.assert(response.body.type === "urn:recettes:problem:common-password", "Expected the typed problem");
+    });
+%}
+
+### 3b. Register with an email that is not an address -> 400 Bad Request
+### Security audit SEC-015: @Email, as on the account form. It used to answer 201, an account
+### nobody could ever reach. A first or last name over 100 characters is a 400 too (it was a 500).
+POST {{baseUrl}}/users/create
+Content-Type: application/json
+
+{
+  "username": "not-an-email-user",
+  "password": "{{password}}",
+  "email": "not-an-email"
+}
+
+> {%
+    client.test("Returns 400 for an email that is not an address", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
 ### 4. Register with a blank username -> 400 Bad Request
 POST {{baseUrl}}/users/create
 Content-Type: application/json
@@ -110,10 +180,16 @@ Content-Type: application/json
 ### Random on each run because both the username and the email are unique.
 < {%
     const suffix = Math.random().toString(36).slice(2, 10);
-    const domain = "@example.com";
+    // A well-formed address (local part of 64 at most, domain labels of 63 at most), or @Email refuses it
+    // before its length is looked at: "<suffix>@" + three labels of 63 + one to fill + ".com".
+    const label = "a".repeat(63);
+    const address = (length) => {
+        const rest = length - suffix.length - 1 - 3 * 64 - 4;
+        return suffix + "@" + label + "." + label + "." + label + "." + "b".repeat(rest) + ".com";
+    };
     request.variables.set("longUsername", "long-" + suffix);
-    request.variables.set("email254", suffix + "a".repeat(254 - domain.length - suffix.length) + domain);
-    request.variables.set("email255", suffix + "a".repeat(255 - domain.length - suffix.length) + domain);
+    request.variables.set("email254", address(254));
+    request.variables.set("email255", address(255));
 %}
 POST {{baseUrl}}/users/create
 Content-Type: application/json
@@ -330,7 +406,8 @@ Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "username": "someone-who-already-exists"
+  "username": "someone-who-already-exists",
+  "currentPassword": "{{password}}"
 }
 
 > {%
@@ -340,7 +417,42 @@ Content-Type: application/json
     });
 %}
 
+### 18b. Change the username with no currentPassword -> 403 Forbidden
+### Security audit SEC-014: the username is what logs in, so a rename by a stolen token locks the owner
+### out (they no longer know the name to type) and frees the old name for anyone. Re-sending the
+### current username is no rename and needs nothing.
+PUT {{baseUrl}}/users/update
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "username": "renamed-without-proof"
+}
+
+> {%
+    client.test("Returns 403 when a rename does not prove the password", function () {
+        client.assert(response.status === 403, "Expected 403 but got " + response.status);
+    });
+%}
+
+### 18c. Re-send the current username with no currentPassword -> 200 OK
+PUT {{baseUrl}}/users/update
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "username": "{{username}}"
+}
+
+> {%
+    client.test("Returns 200: the same username is no rename", function () {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+    });
+%}
+
 ### 19. Change the password WITH the current password -> 200 OK, and the old one stops working
+### The account's address also gets a notice, « Ton mot de passe Mijotine a changé » (security audit SEC-030,
+### docs/account-notices.md): in Mailpit on the recette. An e-mail change is announced to the OLD address.
 ### The success case. Hashed on the way in; the stored value is never echoed back.
 PUT {{baseUrl}}/users/update
 Authorization: Bearer {{token}}

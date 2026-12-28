@@ -60,9 +60,11 @@ public record CreateRecipeRequest(
         @Size(max = 200)
         String title,
 
+        @Valid
         @JsonProperty(required = false)
         RecipeIntroductionRequest introduction,
 
+        @Size(max = RecipeLimits.RICH_TEXT_MAX_LENGTH)
         @JsonProperty(required = false)
         String recommendations,
 
@@ -71,18 +73,23 @@ public record CreateRecipeRequest(
         RecipeYieldRequest recipeYield,
 
         @NotEmpty
+        @Size(max = RecipeLimits.CATEGORIES_MAX)
         List<@NotBlank String> categoryIds,
 
+        @Size(max = RecipeLimits.TAGS_MAX)
         @JsonProperty(required = false)
         List<@NotBlank String> tagIds,
 
+        @Size(max = RecipeLimits.COVER_PICTURES_MAX)
         @JsonProperty(required = false)
         List<@NotNull @Valid RecipePictureRequest> coverPictures,
 
         @NotEmpty
+        @Size(max = RecipeLimits.INGREDIENT_GROUPS_MAX)
         List<@NotNull @Valid RecipeIngredientGroupRequest> ingredientGroups,
 
         @NotEmpty
+        @Size(max = RecipeLimits.STEPS_MAX)
         List<@NotNull @Valid RecipeStepRequest> steps
 ) {
 }

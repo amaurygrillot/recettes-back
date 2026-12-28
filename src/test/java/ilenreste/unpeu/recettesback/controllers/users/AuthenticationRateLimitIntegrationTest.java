@@ -157,7 +157,7 @@ class AuthenticationRateLimitIntegrationTest {
         // limit slows down.
         String address = "203.0.113.6";
         String takenUsername = """
-                {"username":"%s","password":"Password123","email":"%s@example.com","firstname":"A","lastname":"B"}
+                {"username":"%s","password":"Password1234!","email":"%s@example.com","firstname":"A","lastname":"B"}
                 """.formatted(member.username(), UUID.randomUUID());
         assertThat(post("/users/create", takenUsername, address).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(post("/users/create", takenUsername, address).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
@@ -197,7 +197,7 @@ class AuthenticationRateLimitIntegrationTest {
     void resetApplications_areLimitedPerAddress_beforeTheTokenIsLookedAt() {
         String address = "203.0.113.9";
         String guess = """
-                {"email":"nobody@example.com","token":"guessed-token","newPassword":"Password123"}
+                {"email":"nobody@example.com","token":"guessed-token","newPassword":"Password1234!"}
                 """;
         for (int attempt = 0; attempt < 2; attempt++) {
             assertThat(put("/users/reinit-password", guess, address).getStatusCode())

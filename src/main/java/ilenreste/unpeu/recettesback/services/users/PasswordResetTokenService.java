@@ -39,7 +39,7 @@ public class PasswordResetTokenService {
 
     public PasswordResetTokenService(
             PasswordResetTokenRepository tokenRepository,
-            @Value("${app.password-reset.token-expiry-minutes:15}") long tokenExpiryMinutes
+            @Value("${app.password-reset.token-expiry-minutes:10}") long tokenExpiryMinutes
     ) {
         this.tokenRepository = tokenRepository;
         this.tokenTtl = Duration.ofMinutes(tokenExpiryMinutes);
@@ -52,7 +52,7 @@ public class PasswordResetTokenService {
      */
     @Transactional
     public String issueToken(UserEntity user) {
-        tokenRepository.deleteAllByUser(user);
+        revokeAll(user);
 
         byte[] randomBytes = new byte[TOKEN_BYTE_LENGTH];
         secureRandom.nextBytes(randomBytes);
@@ -66,6 +66,18 @@ public class PasswordResetTokenService {
         tokenRepository.save(entity);
 
         return rawToken;
+    }
+
+    /**
+     * Deletes every outstanding token of the given user: when a new one is issued, and when the password or the
+     * e-mail changes in the account page (security audit SEC-011). A link mailed before that change must not open
+     * the account afterwards: the member who just changed their password because someone read their mailbox would
+     * otherwise still be one click from losing it.
+     */
+    @Transactional
+    public void revokeAll(UserEntity user) {
+        tokenRepository.deleteAllByUser(user);
+        log.debug("Revoked the outstanding password reset tokens of user {}", user.getId());
     }
 
     /**

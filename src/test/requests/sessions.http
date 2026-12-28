@@ -1,0 +1,118 @@
+### Ending sessions: « log out everywhere », and what a password change or a reset does to tokens
+### Covers: POST /users/logout-everywhere, and the token version checked on every request
+###
+### Every token carries its account's tokenVersion; a password change, a completed reset and this route raise it,
+### and every older token then answers 401 on every route, on every device (security audit SEC-010,
+### docs/token-revocation.md). The iss of a token must be this environment's (JWT_ISSUER).
+###
+### Uses an existing approved account; its password is not changed by this file.
+
+@baseUrl = http://localhost:8080
+@username = jane
+@password = Password123
+
+### 1. Log in a first time ("the laptop") -> 200 OK
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "{{username}}",
+  "password": "{{password}}"
+}
+
+> {%
+    client.global.set("laptop", response.body);
+%}
+
+### 2. Log in a second time ("the phone") -> 200 OK
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "{{username}}",
+  "password": "{{password}}"
+}
+
+> {%
+    client.global.set("phone", response.body);
+%}
+
+### 3. The phone's token works -> 200 OK
+PUT {{baseUrl}}/users/update
+Authorization: Bearer {{phone}}
+Content-Type: application/json
+
+{
+  "firstname": "Jane"
+}
+
+> {%
+    client.test("Returns 200", function () {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+    });
+%}
+
+### 4. Log out everywhere from the laptop -> 204 No Content
+POST {{baseUrl}}/users/logout-everywhere
+Authorization: Bearer {{laptop}}
+
+> {%
+    client.test("Returns 204", function () {
+        client.assert(response.status === 204, "Expected 204 but got " + response.status);
+    });
+%}
+
+### 5. The phone's token is revoked -> 401 Unauthorized
+PUT {{baseUrl}}/users/update
+Authorization: Bearer {{phone}}
+Content-Type: application/json
+
+{
+  "firstname": "Jane"
+}
+
+> {%
+    client.test("Returns 401", function () {
+        client.assert(response.status === 401, "Expected 401 but got " + response.status);
+    });
+%}
+
+### 6. So is the laptop's, the one that asked -> 401 Unauthorized
+POST {{baseUrl}}/users/logout-everywhere
+Authorization: Bearer {{laptop}}
+
+> {%
+    client.test("Returns 401", function () {
+        client.assert(response.status === 401, "Expected 401 but got " + response.status);
+    });
+%}
+
+### 7. Without a token -> 401 Unauthorized
+POST {{baseUrl}}/users/logout-everywhere
+
+> {%
+    client.test("Returns 401", function () {
+        client.assert(response.status === 401, "Expected 401 but got " + response.status);
+    });
+%}
+
+### 8. A token of another environment -> 401 Unauthorized
+### Paste a token issued by the recette (its iss is the recette's address): the signature may even be valid,
+### the iss is not this environment's. Cannot be scripted from here, hence the placeholder.
+@otherEnvironmentToken = paste-a-recette-token-here
+PUT {{baseUrl}}/users/update
+Authorization: Bearer {{otherEnvironmentToken}}
+Content-Type: application/json
+
+{
+  "firstname": "Jane"
+}
+
+> {%
+    client.test("Returns 401", function () {
+        client.assert(response.status === 401, "Expected 401 but got " + response.status);
+    });
+%}
+
+### A password change (users.http 19) and a completed reset (password-reset.http 7) revoke every token the same way:
+### after them, the token used before answers 401, and the client logs in with the new password.
