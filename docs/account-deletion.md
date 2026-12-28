@@ -84,7 +84,8 @@ Tokens are self-contained and live an hour; deleting the account does not recall
 deleted account was still "authenticated": public reads worked, and a write reached a service that looked up an account
 that is not there, or a foreign key that refused the insert — a 404 or a 500 depending on the route.
 
-`AccountExistsValidator` is added to the `JwtDecoder`'s validators (`JwtIssuerConfig`): a token whose `userId` names no
+`AccountTokenValidator` (formerly `AccountExistsValidator`, which also checks the token version since SEC-010, see
+[token-revocation.md](token-revocation.md)) is added to the `JwtDecoder`'s validators (`JwtIssuerConfig`): a token whose `userId` names no
 account fails validation like an expired one, so `JwtAuthenticationFilter` answers **401** with the usual problem body,
 and the credential routes (`POST /auth/login`, ...) ignore it as they ignore any broken token. The cost is a primary-key
 lookup per authenticated request, which is nothing at this application's scale. It does not check `enabled` or

@@ -238,16 +238,19 @@ The API is a stateless resource server that also issues its own JWTs (self-conta
    beans from that key pair. See [docs/jwt-signing-key.md](docs/jwt-signing-key.md).
 2. `POST /auth/login` (`AuthenticationController`) authenticates through `LoginService` — which checks the
    login limits of `AuthenticationRateLimiter` first — via Spring Security's `AuthenticationManager`
-   (backed by `DatabaseUserDetailsService` + `BCryptPasswordEncoder`, wired in `SecurityBeansConfig`), then hand-builds
-   a JWT with `issuer=self`, a `userId` claim, and a `roles` claim (list of role names without the `ROLE_` prefix).
+   (backed by `DatabaseUserDetailsService` + `BCryptPasswordEncoder`, wired in `SecurityBeansConfig`), then has `TokenIssuer`
+   build a JWT with `iss` = `app.jwt.issuer`, a `userId` claim, a `roles` claim (list of role names without the `ROLE_`
+   prefix) and a `tokenVersion` claim.
    A new account waits for an administrator's approval (`users.approved_at` null): the right password then answers
    `403` with a typed problem instead of a token; `/admin/registrations` approves or rejects it. See
    [docs/account-approval.md](docs/account-approval.md).
 3. Every other request is authenticated by `JwtAuthenticationFilter`, added before
    `UsernamePasswordAuthenticationFilter` in `SecurityFilterConfig`. It reads the `Authorization: Bearer <token>`
    header itself, decodes it with the `JwtDecoder`, maps the `roles` claim to `ROLE_*` `GrantedAuthority`s, and puts a
-   `JwtAuthenticationToken` in the `SecurityContextHolder`. The decoder also runs `AccountExistsValidator`, so the token
-   of a deleted account fails like an expired one (401; see [docs/account-deletion.md](docs/account-deletion.md)). Controllers read identity back out via
+   `JwtAuthenticationToken` in the `SecurityContextHolder`. The decoder also checks `iss` (`app.jwt.issuer`, the environment's address) and runs `AccountTokenValidator`, so the
+   token of a deleted account fails like an expired one (401; see [docs/account-deletion.md](docs/account-deletion.md)),
+   and so does a token older than its account's `tokenVersion`, which a password change, a reset and
+   `POST /users/logout-everywhere` raise (see [docs/token-revocation.md](docs/token-revocation.md)). Controllers read identity back out via
    `@AuthenticationPrincipal Jwt` and `jwt.getClaims().get("userId")` (see `UserController.updateUser`) rather than
    through `CustomUserDetails`, which is only used during the login step.
 4. **The filter authenticates when it can and declines to decide when it cannot.** A missing or non-`Bearer`

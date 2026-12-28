@@ -5,7 +5,8 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
-import ilenreste.unpeu.recettesback.services.users.AccountExistsValidator;
+import ilenreste.unpeu.recettesback.properties.JwtProperties;
+import ilenreste.unpeu.recettesback.services.users.AccountTokenValidator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
@@ -37,13 +38,15 @@ public class JwtIssuerConfig {
     }
 
     /**
-     * The default checks (expiry, not-before) and {@link AccountExistsValidator}: a token of a deleted account is
-     * refused like an expired one. See docs/account-deletion.md.
+     * The default checks (expiry, not-before), this environment's {@code iss}, and {@link AccountTokenValidator}: a
+     * token of a deleted account, or of an account whose sessions were ended since, is refused like an expired one.
+     * See docs/account-deletion.md and docs/token-revocation.md.
      */
     @Bean
-    JwtDecoder jwtDecoder(RSAPublicKey publicKey, AccountExistsValidator accountExists) {
+    JwtDecoder jwtDecoder(RSAPublicKey publicKey, JwtProperties properties, AccountTokenValidator accountToken) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey(publicKey).build();
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefault(), accountExists));
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(properties.issuer()), accountToken));
         return decoder;
     }
 

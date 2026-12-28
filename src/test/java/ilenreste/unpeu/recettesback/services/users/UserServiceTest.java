@@ -373,6 +373,68 @@ class UserServiceTest {
                 Set.of(AccountChange.PASSWORD_RESET)));
     }
 
+    /*
+     * Security audit SEC-010: a password change, a reset and « log out everywhere » end every session; nothing else
+     * does.
+     */
+
+    @Test
+    void aPasswordChange_endsEverySession() {
+        UserEntity user = accountWithKnownPassword();
+        currentPasswordIsCorrect();
+        returnsWhatItIsGiven();
+
+        userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.empty(), Optional.of("NewPassword123"), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1")));
+
+        assertThat(user.getTokenVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void anEmailOrUsernameChange_keepsTheSessions() {
+        UserEntity user = accountWithKnownPassword();
+        currentPasswordIsCorrect();
+        returnsWhatItIsGiven();
+
+        userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.of("new-username"), Optional.empty(), Optional.of("new@example.com"),
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1")));
+
+        assertThat(user.getTokenVersion()).isZero();
+    }
+
+    @Test
+    void aReset_endsEverySession() {
+        UserEntity user = new UserEntity();
+        user.setId("user-1");
+        returnsWhatItIsGiven();
+
+        userService.applyNewPassword(user, "NewPassword123");
+
+        assertThat(user.getTokenVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void logoutEverywhere_endsEverySession_each_time() {
+        UserEntity user = accountWithKnownPassword();
+        returnsWhatItIsGiven();
+
+        userService.logoutEverywhere("user-1");
+        userService.logoutEverywhere("user-1");
+
+        assertThat(user.getTokenVersion()).isEqualTo(2);
+        verifyNoInteractions(events, resetTokens);
+    }
+
+    @Test
+    void logoutEverywhere_throwsNotFound_forAnAccountThatIsGone() {
+        when(usersRepository.findById("gone")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.logoutEverywhere("gone"))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
     @Test
     void updateUser_revokesNothing_whenTheCredentialChangeIsRefused() {
         accountWithKnownPassword();

@@ -1,5 +1,6 @@
 package ilenreste.unpeu.recettesback.filters;
 
+import ilenreste.unpeu.recettesback.properties.JwtProperties;
 import ilenreste.unpeu.recettesback.repositories.users.RolesRepository;
 import ilenreste.unpeu.recettesback.repositories.users.UserRolesRepository;
 import ilenreste.unpeu.recettesback.repositories.users.UsersRepository;
@@ -44,6 +45,8 @@ class JwtAuthenticationFilterTest {
     @Autowired
     private JwtEncoder jwtEncoder;
     @Autowired
+    private JwtProperties jwtProperties;
+    @Autowired
     private UsersRepository usersRepository;
     @Autowired
     private RolesRepository rolesRepository;
@@ -66,9 +69,13 @@ class JwtAuthenticationFilterTest {
     }
 
     private String mintToken(String userId, String... roles) {
+        return mintTokenAs(jwtProperties.issuer(), userId, roles);
+    }
+
+    private String mintTokenAs(String issuer, String userId, String... roles) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer("self")
+                .issuer(issuer)
                 .issuedAt(now)
                 .expiresAt(now.plusSeconds(3600))
                 .subject("jane")
@@ -123,6 +130,15 @@ class JwtAuthenticationFilterTest {
         // A JWT that fails validation would short-circuit at 401 (no role) or 403 (wrong role); a 200
         // proves the filter authenticated the token and let the request reach UserController.
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    /** Security audit SEC-010: a well-signed token of another environment (the recette's, say) is refused here. */
+    @Test
+    void protectedEndpoint_returns401_whenTheTokenWasIssuedByAnotherEnvironment() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + mintTokenAs("https://other.example", account.id(), "USER"));
+
+        assertThat(callProtectedEndpoint(headers).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
     /** A well-signed, unexpired token of an account that no longer exists: see docs/account-deletion.md. */
