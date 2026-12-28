@@ -41,6 +41,15 @@ A **missing** `currentPassword` and a **wrong** one answer identically, with the
 would make the endpoint a password oracle for whoever already holds the token — they could sit there testing guesses
 and read the difference off the status.
 
+### A credential change kills the outstanding reset link
+
+A password or email change through `PUT /users/update` also deletes the account's password-reset tokens
+(`PasswordResetTokenService.revokeAll`), in the same transaction. Before, a reset link mailed earlier still worked
+after the change: someone who had read the reset e-mail (a shared mailbox, a forwarded message) could take the account
+back from the owner who had just changed their password because of them (security audit SEC-011). A refused change
+(no or wrong current password) revokes nothing. A reset itself needs no extra step: consuming the token deletes it, and
+issuing one deletes any earlier one.
+
 ## Why the reset flow does not go through `updateUser`
 
 `PasswordResetService.resetPassword` calls `UserService.applyNewPassword(user, newPassword)`, **not**
