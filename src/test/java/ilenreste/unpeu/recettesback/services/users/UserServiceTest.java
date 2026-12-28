@@ -42,13 +42,15 @@ class UserServiceTest {
     private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
     @Mock
     private AuthenticationRateLimiter rateLimiter;
+    @Mock
+    private PasswordResetTokenService resetTokens;
 
     private UserService userService;
 
     @BeforeEach
     void setUp() {
         userService = new UserService(usersRepository, rolesRepository, userRolesRepository,
-                passwordEncoder, new UserMapper(), rateLimiter);
+                passwordEncoder, new UserMapper(), rateLimiter, resetTokens);
     }
 
     @Test
@@ -188,6 +190,7 @@ class UserServiceTest {
 
         assertThat(user.getUsername()).isEqualTo("newname");
         verify(usersRepository).save(user);
+        verifyNoInteractions(resetTokens);
     }
 
     @Test
@@ -213,6 +216,50 @@ class UserServiceTest {
         assertThat(user.getLastname()).isEqualTo("Lastname");
         assertThat(user.getPassword()).isEqualTo("new-hash");
         verify(usersRepository).save(user);
+    }
+
+    /*
+     * Security audit SEC-011: a reset link mailed before a credential change must not open the account after it.
+     * Each change alone revokes, since either one is what an owner does after noticing someone else got in.
+     */
+
+    @Test
+    void updateUser_revokesOutstandingResetTokens_whenThePasswordChanges() {
+        UserEntity user = accountWithKnownPassword();
+        currentPasswordIsCorrect();
+        when(passwordEncoder.encode("NewPassword123")).thenReturn("new-hash");
+        returnsWhatItIsGiven();
+
+        userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.empty(), Optional.of("NewPassword123"), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1")));
+
+        verify(resetTokens).revokeAll(user);
+    }
+
+    @Test
+    void updateUser_revokesOutstandingResetTokens_whenTheEmailChanges() {
+        UserEntity user = accountWithKnownPassword();
+        currentPasswordIsCorrect();
+        returnsWhatItIsGiven();
+
+        userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.empty(), Optional.empty(), Optional.of("new@example.com"),
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1")));
+
+        verify(resetTokens).revokeAll(user);
+    }
+
+    @Test
+    void updateUser_revokesNothing_whenTheCredentialChangeIsRefused() {
+        accountWithKnownPassword();
+
+        assertThatThrownBy(() -> userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.empty(), Optional.of("NewPassword123"), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.of("WrongPassword1"))))
+                .isInstanceOf(ForbiddenOperationException.class);
+
+        verifyNoInteractions(resetTokens);
     }
 
     @Test

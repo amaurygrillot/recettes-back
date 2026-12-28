@@ -13,7 +13,7 @@ to visitors. **When a number here changes, the page changes with it.**
 | An approved account and what it holds (recipes, lists, pictures) | as long as the account exists | deleted with it, when its holder deletes it | `AccountDeletionService`, [account-deletion.md](account-deletion.md) |
 | An account **waiting for approval** | **30 days** after it was created | deleted by the purge | `RetentionPurge` → `RegistrationService.purgeWaitingCreatedBefore` |
 | A password-reset token, **used** | not kept | deleted when it is used | `PasswordResetTokenService.consumeToken` |
-| A password-reset token, **unused** | until it expires (**15 minutes**) | deleted by the next purge, so **an hour** later at most | `RetentionPurge` → `PasswordResetTokenService.purgeExpiredBefore` |
+| A password-reset token, **unused** | until it expires (**10 minutes**) | deleted by the next purge, so **an hour** later at most | `RetentionPurge` → `PasswordResetTokenService.purgeExpiredBefore` |
 | A picture uploaded and attached to nothing | 24 hours | deleted by the orphan purge | `MediaOrphanPurge`, [media-storage.md](media-storage.md) |
 | The rate-limit counters (they hold client IP addresses) | an hour at most, in memory | forgotten, and gone on every restart | [rate-limiting.md](rate-limiting.md) |
 | The back end's logs | about 30 MB per container, oldest lines first | rotated away | recettes-infra, see [below](#logs) |
@@ -61,7 +61,7 @@ If the site ever opened beyond people the administrator knows, this decision wou
 
 ## Password-reset tokens: deleted once used or expired
 
-A token opens one password reset, once, for 15 minutes ([password-reset.md](password-reset.md)). Only its SHA-256 hash
+A token opens one password reset, once, for 10 minutes ([password-reset.md](password-reset.md)). Only its SHA-256 hash
 is stored. **A used token** was already deleted at the moment it was used. **An expired, unused token** opens nothing
 any more, and `consumeToken` answers the same way whether its row is still there or not. So there is no reason to keep
 it any time at all after it expires: `RetentionPurge.purgeExpiredResetTokens` deletes, every hour, every token whose

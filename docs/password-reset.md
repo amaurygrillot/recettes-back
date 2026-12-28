@@ -65,10 +65,15 @@ server errors behind this endpoint's deliberately uninformative response. See
 
 | Property                                  | Meaning                                                                       | Default                                |
 |-------------------------------------------|-------------------------------------------------------------------------------|----------------------------------------|
-| `app.password-reset.token-expiry-minutes` | How long a token stays valid                                                  | `15`                                   |
+| `app.password-reset.token-expiry-minutes` | How long a token stays valid                                                  | `10`                                   |
 | `app.password-reset.frontend-reset-url`   | Frontend page the emailed link points to (`?token=...&email=...` is appended) | `http://localhost:5173/reset-password` |
 | `app.mail.from`                           | `From:` address on the reset email                                            | `no-reply@recettes.local`              |
 | `spring.mail.*`                           | Standard Spring Boot SMTP settings                                            | placeholder, needs real credentials    |
+
+Ten minutes is the most ASVS 2.5.6 allows for a reset secret; it used to be fifteen (security audit SEC-011). It is
+the time between the request and the click, not the time to fill the form: the token is checked when the new password
+is sent, so a member who opens the link at minute 9 and types slowly gets `400` and asks for another link. The front
+end says « 10 minutes » on the request and the expired-link screens.
 
 A used token is deleted at once; an unused one is deleted by the hourly purge once it has expired
 ([data-retention.md](data-retention.md)).
