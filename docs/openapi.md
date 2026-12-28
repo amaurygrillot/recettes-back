@@ -108,7 +108,7 @@ The upgrade was a precondition: the generator's Boot 4 / Jackson 3 support (`use
 
 | Dependency | Version | Note |
 |---|---|---|
-| Spring Boot | 4.1.3 | latest 4.1.x; brings Tomcat 11.0.27 (11.0.24 had four critical CVEs). 4.2.0 is out but held back: one integration test fails on it (`problemResponsesCarryTheRequestUriAsTheirInstance`) |
+| Spring Boot | 4.1.4 | latest 4.1.x; brings Tomcat 11.0.30 (11.0.27 had the advisory of the weekly scan's DEP-3, fixed in 11.0.29; 11.0.24 had four critical CVEs). 4.2.0 is out but held back: one integration test fails on it (`problemResponsesCarryTheRequestUriAsTheirInstance`) |
 | Spring AI | 2.0.1 | already the latest GA; 2.1.0-M1 is a milestone and was held back |
 | springdoc-openapi | 3.1.1 | built against Boot 4.1 |
 | openapi-generator-maven-plugin | 7.26.0 | |
