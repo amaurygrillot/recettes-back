@@ -44,5 +44,7 @@ It is still sent on the request's thread, after the commit and before the respon
 account form slower to answer, not wrong. At this site's scale that is simpler than an asynchronous queue, which would
 also need somewhere to keep the e-mails a restart would otherwise lose.
 
-The integration test (`AccountChangeNoticeIntegrationTest`) replaces the mail server with a mock, so that no test sends
-an e-mail to anyone.
+No Spring Boot test changes a credential over HTTP: the shared test context has the real mail server, and a test of
+its own with a mocked one would cost the suite another context and connection pool, which the CI database ran out of.
+`UserServiceTest` covers what is published, `AccountChangeNotifierTest` that it is sent after the commit, and
+`SmtpMailServiceTest` what the e-mail says.
