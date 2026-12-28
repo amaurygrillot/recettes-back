@@ -9,6 +9,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -26,6 +27,7 @@ import static org.mockito.Mockito.*;
 class SmtpMailServiceTest {
 
     private static final String RESET_URL = "http://localhost:5173/reset-password";
+    private static final String CONTACT = "contact@mijotine.test";
 
     private JavaMailSender mailSender;
     private SmtpMailService mailService;
@@ -34,7 +36,7 @@ class SmtpMailServiceTest {
     void setUp() {
         mailSender = mock(JavaMailSender.class);
         mailService = new SmtpMailService(
-                mailSender, "no-reply@recettes.local", RESET_URL
+                mailSender, "no-reply@recettes.local", RESET_URL, 10, CONTACT
         );
     }
 
@@ -85,6 +87,69 @@ class SmtpMailServiceTest {
         doThrow(new MailSendException("smtp down")).when(mailSender).send(any(SimpleMailMessage.class));
 
         assertThatCode(() -> mailService.sendPasswordResetEmail("jane@example.com", "raw-token"))
+                .doesNotThrowAnyException();
+    }
+
+    private SimpleMailMessage sent() {
+        ArgumentCaptor<SimpleMailMessage> sent = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender).send(sent.capture());
+        return sent.getValue();
+    }
+
+    @Test
+    void sendPasswordResetEmail_isInFrench_andSaysHowLongTheLinkLasts() {
+        mailService.sendPasswordResetEmail("jane@example.com", "raw-token");
+
+        SimpleMailMessage message = sent();
+        assertThat(message.getSubject()).isEqualTo("Choisis un nouveau mot de passe Mijotine");
+        assertThat(message.getText()).contains("valable 10 minutes", "Si tu n'as rien demandé");
+    }
+
+    /*
+     * Security audit SEC-030: the notices, plain and short, in the « tu » of the interface.
+     */
+
+    @Test
+    void aPasswordChangeNotice_saysWhatChanged_andHowToTakeTheAccountBack() {
+        mailService.sendAccountChangeNotice("jane@example.com", Set.of(AccountChange.PASSWORD));
+
+        SimpleMailMessage message = sent();
+        assertThat(message.getTo()).containsExactly("jane@example.com");
+        assertThat(message.getSubject()).isEqualTo("Ton mot de passe Mijotine a changé");
+        assertThat(message.getText())
+                .contains("- ton mot de passe.")
+                .contains("Si c'est toi, tu n'as rien à faire.")
+                .contains("« Mot de passe oublié »")
+                .contains(CONTACT);
+    }
+
+    @Test
+    void aResetNotice_hasItsOwnSubject() {
+        mailService.sendAccountChangeNotice("jane@example.com", Set.of(AccountChange.PASSWORD_RESET));
+
+        assertThat(sent().getSubject()).isEqualTo("Ton mot de passe Mijotine a été réinitialisé");
+    }
+
+    /** The old address no longer gets the reset link: only the administrator can give the account back. */
+    @Test
+    void anEmailChangeNotice_sendsTheHolderToTheContact_notToTheResetLink() {
+        mailService.sendAccountChangeNotice("old@example.com",
+                Set.of(AccountChange.EMAIL, AccountChange.USERNAME, AccountChange.PASSWORD));
+
+        SimpleMailMessage message = sent();
+        assertThat(message.getSubject()).isEqualTo("Ton compte Mijotine a changé");
+        assertThat(message.getText())
+                .contains("- ton mot de passe ;\n- ton adresse e-mail")
+                .contains("- ton nom d'utilisateur, celui que tu tapes pour te connecter.")
+                .contains("Écris tout de suite à " + CONTACT)
+                .doesNotContain("Mot de passe oublié");
+    }
+
+    @Test
+    void aNotice_doesNotThrow_whenDeliveryFails() {
+        doThrow(new MailSendException("smtp down")).when(mailSender).send(any(SimpleMailMessage.class));
+
+        assertThatCode(() -> mailService.sendAccountChangeNotice("jane@example.com", Set.of(AccountChange.PASSWORD)))
                 .doesNotThrowAnyException();
     }
 }

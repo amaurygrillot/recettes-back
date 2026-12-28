@@ -1,0 +1,31 @@
+package ilenreste.unpeu.recettesback.services.users;
+
+import lombok.extern.log4j.Log4j2;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+/**
+ * Tells an account's holder that a credential changed (security audit SEC-030, docs/account-notices.md).
+ * <p>
+ * <strong>After the commit</strong>, not inside the transaction: a change that rolls back must not be announced, and
+ * a mail server that is down must not undo a change that succeeded. Without a transaction (none is expected, every
+ * caller is transactional) the event is dropped rather than sent early, which is the default of
+ * {@link TransactionalEventListener}.
+ */
+@Log4j2
+@Component
+public class AccountChangeNotifier {
+
+    private final MailService mailService;
+
+    public AccountChangeNotifier(MailService mailService) {
+        this.mailService = mailService;
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void notifyHolder(AccountChangedEvent event) {
+        log.info("Sending an account change notice to user {} ({})", event.userId(), event.changes());
+        mailService.sendAccountChangeNotice(event.notifiedEmail(), event.changes());
+    }
+}

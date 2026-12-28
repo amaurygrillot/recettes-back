@@ -375,6 +375,8 @@ Content-Type: application/json
 %}
 
 ### 19. Change the password WITH the current password -> 200 OK, and the old one stops working
+### The account's address also gets a notice, « Ton mot de passe Mijotine a changé » (security audit SEC-030,
+### docs/account-notices.md): in Mailpit on the recette. An e-mail change is announced to the OLD address.
 ### The success case. Hashed on the way in; the stored value is never echoed back.
 PUT {{baseUrl}}/users/update
 Authorization: Bearer {{token}}

@@ -1,7 +1,6 @@
 package ilenreste.unpeu.recettesback.services.users;
 
 import lombok.extern.log4j.Log4j2;
-import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
@@ -9,22 +8,38 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * The e-mails of the site, in French and in the « tu » every text of the interface uses (docs/account-notices.md).
+ * Plain text: a notice that a password changed must be read whatever the mail client shows, and has nothing to format.
+ */
 @Log4j2
 @Service
 public class SmtpMailService implements MailService {
 
+    private static final String SIGNATURE = "\n— Mijotine\n";
+
     private final JavaMailSender mailSender;
     private final String fromAddress;
     private final String resetPasswordUrl;
+    private final long resetTokenExpiryMinutes;
+    private final String contactAddress;
 
     public SmtpMailService(
             JavaMailSender mailSender,
             @Value("${app.mail.from}") String fromAddress,
-            @Value("${app.password-reset.frontend-reset-url}") String resetPasswordUrl
+            @Value("${app.password-reset.frontend-reset-url}") String resetPasswordUrl,
+            @Value("${app.password-reset.token-expiry-minutes:10}") long resetTokenExpiryMinutes,
+            @Value("${app.mail.contact}") String contactAddress
     ) {
         this.mailSender = mailSender;
         this.fromAddress = fromAddress;
         this.resetPasswordUrl = resetPasswordUrl;
+        this.resetTokenExpiryMinutes = resetTokenExpiryMinutes;
+        this.contactAddress = contactAddress;
     }
 
     @Override
@@ -39,35 +54,90 @@ public class SmtpMailService implements MailService {
                 .buildAndExpand(resetToken, toEmail)
                 .toUriString();
 
-        SimpleMailMessage message = buildMessage(toEmail, link);
-
         // Never log the link/token: it is a bearer credential for the reset flow.
         log.info("Sending password reset email");
-        try {
-            mailSender.send(message);
-        } catch (MailException mailException) {
-            // Swallowed deliberately: a delivery failure must not propagate to the
-            // caller. It is only ever attempted for a registered email, so letting
-            // it surface (e.g. as a 500) would tell an attacker the email exists —
-            // see the contract on MailService.sendPasswordResetEmail.
-            log.error("Failed to send password reset email", mailException);
-        }
+        send(toEmail, "Choisis un nouveau mot de passe Mijotine", """
+                Bonjour,
+
+                Quelqu'un, sans doute toi, a demandé à changer le mot de passe de ton compte Mijotine.
+
+                Pour en choisir un nouveau, ouvre ce lien. Il est valable %d minutes et ne sert qu'une fois :
+
+                %s
+
+                Si tu n'as rien demandé, ignore cet e-mail : ton mot de passe ne change pas.
+                """.formatted(resetTokenExpiryMinutes, link), "password reset email");
     }
 
-    private @NonNull SimpleMailMessage buildMessage(String toEmail, String link) {
+    @Override
+    public void sendAccountChangeNotice(String toEmail, Set<AccountChange> changes) {
+        log.info("Sending an account change notice");
+        send(toEmail, subjectOf(changes), """
+                Bonjour,
+
+                %s
+                Si c'est toi, tu n'as rien à faire.
+
+                Si ce n'est pas toi, quelqu'un a sans doute accès à ton compte. %s
+                """.formatted(whatChanged(changes), whatToDo(changes)), "account change notice");
+    }
+
+    private static String subjectOf(Set<AccountChange> changes) {
+        if (changes.equals(Set.of(AccountChange.PASSWORD_RESET))) {
+            return "Ton mot de passe Mijotine a été réinitialisé";
+        }
+        if (changes.equals(Set.of(AccountChange.PASSWORD))) {
+            return "Ton mot de passe Mijotine a changé";
+        }
+        return "Ton compte Mijotine a changé";
+    }
+
+    /** One line per change, in a fixed order, so that a combined change reads as a list. */
+    private static String whatChanged(Set<AccountChange> changes) {
+        List<String> lines = new ArrayList<>();
+        if (changes.contains(AccountChange.PASSWORD_RESET)) {
+            lines.add("- ton mot de passe, avec le lien « Mot de passe oublié »");
+        }
+        if (changes.contains(AccountChange.PASSWORD)) {
+            lines.add("- ton mot de passe");
+        }
+        if (changes.contains(AccountChange.EMAIL)) {
+            lines.add("- ton adresse e-mail : les e-mails du site partent désormais vers la nouvelle, plus vers celle-ci");
+        }
+        if (changes.contains(AccountChange.USERNAME)) {
+            lines.add("- ton nom d'utilisateur, celui que tu tapes pour te connecter");
+        }
+        return "Sur ton compte Mijotine, ceci vient de changer :\n\n" + String.join(" ;\n", lines) + ".\n";
+    }
+
+    /**
+     * After an e-mail change this address no longer receives the reset link, so « choose a new password » cannot be
+     * the advice: only the administrator can give the account back.
+     */
+    private String whatToDo(Set<AccountChange> changes) {
+        if (changes.contains(AccountChange.EMAIL)) {
+            return "Écris tout de suite à %s pour qu'on te rende ton compte.".formatted(contactAddress);
+        }
+        return """
+                Choisis tout de suite un nouveau mot de passe avec « Mot de passe oublié » sur la page de connexion, \
+                puis écris à %s.""".formatted(contactAddress);
+    }
+
+    /**
+     * Best-effort: a delivery failure is logged and swallowed. For the reset e-mail, letting it surface (as a 500) would
+     * tell an attacker the address exists — see the contract on {@link MailService#sendPasswordResetEmail}. For a notice,
+     * the change it announces has already been committed and must not look failed.
+     */
+    private void send(String toEmail, String subject, String body, String what) {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(fromAddress);
         message.setTo(toEmail);
-        message.setSubject("Reset your recettes password");
-        message.setText("""
-                We received a request to reset your password.
-                
-                Click the link below to choose a new one. This link expires soon and can only be used once.
-                
-                %s
-                
-                If you didn't request this, you can safely ignore this email.
-                """.formatted(link));
-        return message;
+        message.setSubject(subject);
+        message.setText(body + SIGNATURE);
+        try {
+            mailSender.send(message);
+        } catch (MailException mailException) {
+            log.error("Failed to send {}", what, mailException);
+        }
     }
 }

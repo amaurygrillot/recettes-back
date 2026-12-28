@@ -21,8 +21,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -46,13 +48,15 @@ class UserServiceTest {
     private PasswordResetTokenService resetTokens;
     @Mock
     private ClientAddressResolver clientAddress;
+    @Mock
+    private ApplicationEventPublisher events;
 
     private UserService userService;
 
     @BeforeEach
     void setUp() {
         userService = new UserService(usersRepository, rolesRepository, userRolesRepository,
-                passwordEncoder, new UserMapper(), rateLimiter, resetTokens, clientAddress);
+                passwordEncoder, new UserMapper(), rateLimiter, resetTokens, clientAddress, events);
     }
 
     @Test
@@ -252,6 +256,78 @@ class UserServiceTest {
         verify(resetTokens).revokeAll(user);
     }
 
+    /*
+     * Security audit SEC-030: each committed credential change is announced to the address the account had before.
+     */
+
+    @Test
+    void updateUser_announcesAnEmailChange_toTheOldAddress() {
+        UserEntity user = accountWithKnownPassword();
+        currentPasswordIsCorrect();
+        returnsWhatItIsGiven();
+
+        userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.empty(), Optional.empty(), Optional.of("new@example.com"),
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1")));
+
+        verify(events).publishEvent(new AccountChangedEvent("user-1", "old@example.com", Set.of(AccountChange.EMAIL)));
+        assertThat(user.getEmail()).isEqualTo("new@example.com");
+    }
+
+    @Test
+    void updateUser_announcesEveryCredentialThatChanged_inOneNotice() {
+        accountWithKnownPassword();
+        currentPasswordIsCorrect();
+        when(passwordEncoder.encode("NewPassword123")).thenReturn("new-hash");
+        returnsWhatItIsGiven();
+
+        userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.of("new-username"), Optional.of("NewPassword123"), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1")));
+
+        verify(events).publishEvent(new AccountChangedEvent("user-1", "old@example.com",
+                Set.of(AccountChange.PASSWORD, AccountChange.USERNAME)));
+    }
+
+    @Test
+    void updateUser_announcesNothing_whenTheEmailSentIsTheCurrentOne() {
+        accountWithKnownPassword();
+        currentPasswordIsCorrect();
+        returnsWhatItIsGiven();
+
+        userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.empty(), Optional.empty(), Optional.of("old@example.com"),
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1")));
+
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void updateUser_announcesNothing_forANameChange() {
+        UserEntity user = new UserEntity();
+        user.setId("user-1");
+        when(usersRepository.findById("user-1")).thenReturn(Optional.of(user));
+        returnsWhatItIsGiven();
+
+        userService.updateUser("user-1", new UpdateUserRequest(Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of("Janet"), Optional.empty(), Optional.empty()));
+
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void applyNewPassword_announcesTheReset() {
+        UserEntity user = new UserEntity();
+        user.setId("user-1");
+        user.setEmail("jane@example.com");
+        returnsWhatItIsGiven();
+
+        userService.applyNewPassword(user, "NewPassword123");
+
+        verify(events).publishEvent(new AccountChangedEvent("user-1", "jane@example.com",
+                Set.of(AccountChange.PASSWORD_RESET)));
+    }
+
     @Test
     void updateUser_revokesNothing_whenTheCredentialChangeIsRefused() {
         accountWithKnownPassword();
@@ -261,7 +337,7 @@ class UserServiceTest {
                 Optional.empty(), Optional.empty(), Optional.of("WrongPassword1"))))
                 .isInstanceOf(ForbiddenOperationException.class);
 
-        verifyNoInteractions(resetTokens);
+        verifyNoInteractions(resetTokens, events);
     }
 
     @Test
@@ -337,6 +413,7 @@ class UserServiceTest {
         assertThat(user.getUsername()).isEqualTo("new-username");
         // A rename is not a password or e-mail change: the reset link, which mails the address, stays valid.
         verifyNoInteractions(resetTokens);
+        verify(events).publishEvent(new AccountChangedEvent("user-1", "old@example.com", Set.of(AccountChange.USERNAME)));
     }
 
     @Test

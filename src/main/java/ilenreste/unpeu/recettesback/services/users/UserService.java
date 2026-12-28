@@ -15,12 +15,15 @@ import ilenreste.unpeu.recettesback.repositories.users.UserRolesRepository;
 import ilenreste.unpeu.recettesback.repositories.users.UsersRepository;
 import lombok.extern.log4j.Log4j2;
 import org.jspecify.annotations.NullMarked;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Accounts.
@@ -48,11 +51,13 @@ public class UserService {
     private final AuthenticationRateLimiter rateLimiter;
     private final PasswordResetTokenService resetTokens;
     private final ClientAddressResolver clientAddress;
+    private final ApplicationEventPublisher events;
 
     public UserService(
             UsersRepository usersRepository, RolesRepository rolesRepository, UserRolesRepository userRolesRepository,
             PasswordEncoder passwordEncoder, UserMapper mapper, AuthenticationRateLimiter rateLimiter,
-            PasswordResetTokenService resetTokens, ClientAddressResolver clientAddress
+            PasswordResetTokenService resetTokens, ClientAddressResolver clientAddress,
+            ApplicationEventPublisher events
     ) {
         this.usersRepository = usersRepository;
         this.rolesRepository = rolesRepository;
@@ -62,6 +67,7 @@ public class UserService {
         this.rateLimiter = rateLimiter;
         this.resetTokens = resetTokens;
         this.clientAddress = clientAddress;
+        this.events = events;
     }
 
     /**
@@ -186,6 +192,8 @@ public class UserService {
         }
         requireUnusedUsername(user, request.username());
         requireUnusedEmail(user, request.email());
+        // Read before the change: an e-mail change is announced to the old address, the one a hijacked account warns.
+        String emailBefore = user.getEmail();
 
         request.email().ifPresent(user::setEmail);
         request.firstname().ifPresent(user::setFirstname);
@@ -205,6 +213,10 @@ public class UserService {
             log.warn("Credentials changed for user {} from {} (password: {}, email: {}, username: {})", saved.getId(),
                     clientAddress.currentAddress(), request.password().isPresent(), request.email().isPresent(),
                     renames);
+            Set<AccountChange> changes = changesOf(request, emailBefore, renames);
+            if (!changes.isEmpty()) { // empty when the "new" e-mail is the current one: nothing to announce
+                events.publishEvent(new AccountChangedEvent(saved.getId(), emailBefore, changes));
+            }
         }
         log.info("Updated user {}", saved.getId());
         return mapper.toResponse(saved);
@@ -228,6 +240,8 @@ public class UserService {
         UserEntity saved = usersRepository.save(user);
         log.warn("Password reset applied for user {} from {} via a one-time token", saved.getId(),
                 clientAddress.currentAddress());
+        events.publishEvent(new AccountChangedEvent(saved.getId(), saved.getEmail(),
+                Set.of(AccountChange.PASSWORD_RESET)));
         return mapper.toResponse(saved);
     }
 
@@ -246,6 +260,17 @@ public class UserService {
             throw new ForbiddenOperationException(
                     "Changing your username, password or email requires your current password.");
         }
+    }
+
+    /** What a credential change changed, for the notice (security audit SEC-030). */
+    private static Set<AccountChange> changesOf(UpdateUserRequest request, String emailBefore, boolean renames) {
+        Set<AccountChange> changes = EnumSet.noneOf(AccountChange.class);
+        request.password().ifPresent(changed -> changes.add(AccountChange.PASSWORD));
+        request.email().filter(email -> !email.equals(emailBefore)).ifPresent(changed -> changes.add(AccountChange.EMAIL));
+        if (renames) {
+            changes.add(AccountChange.USERNAME);
+        }
+        return changes;
     }
 
     /** Re-sending the username the account already has is no change, and needs no password. */
