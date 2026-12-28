@@ -76,6 +76,12 @@ A used token is deleted at once; an unused one is deleted by the hourly purge on
 The default is the Vite dev server, where the front end runs during development (not the API itself: the link must open
 the page that calls `PUT /users/reinit-password`). Override it with `FRONTEND_RESET_URL` in the environment or the local
 `.env` (see [.env.example](../.env.example)); the link keeps its `<url>?token=...&email=...` shape whatever the base is.
+
+Both values are **percent-encoded**, strictly: every character outside the unreserved set, `+`, `&`, `#` and `@`
+included (`a+b@example.org` is sent as `email=a%2Bb%40example.org`). Before, the link was built without encoding, and
+a plus-address could never be reset: the front end's `URLSearchParams` reads a raw `+` as a space, and a `&` or `#`
+cuts the address short (security audit SEC-031). `SmtpMailService` passes them as URI variables, because
+`UriComponentsBuilder.encode()` leaves a `+` written inline in the query as it is.
 The front end's origin also has to be allowed by CORS — see [cors.md](cors.md).
 
 ## Email length

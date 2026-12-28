@@ -29,10 +29,14 @@ public class SmtpMailService implements MailService {
 
     @Override
     public void sendPasswordResetEmail(String toEmail, String resetToken) {
+        // Values passed as URI variables, not inline: encode() then encodes them strictly, every character outside
+        // the unreserved set included. Inline, a "+" stays as it is and the front end reads it as a space, so a
+        // plus-address could never reset its password (security audit SEC-031).
         String link = UriComponentsBuilder.fromUriString(resetPasswordUrl)
-                .queryParam("token", resetToken)
-                .queryParam("email", toEmail)
-                .build()
+                .queryParam("token", "{token}")
+                .queryParam("email", "{email}")
+                .encode()
+                .buildAndExpand(resetToken, toEmail)
                 .toUriString();
 
         SimpleMailMessage message = buildMessage(toEmail, link);
