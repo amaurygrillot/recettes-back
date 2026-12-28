@@ -79,30 +79,31 @@ public record UpdateRecipeRequest(
         Optional<@Size(max = 200) String> title,
 
         @JsonProperty(required = false)
-        Optional<RecipeIntroductionRequest> introduction,
+        Optional<@Valid RecipeIntroductionRequest> introduction,
 
         @JsonProperty(required = false)
-        Optional<String> recommendations,
+        Optional<@Size(max = RecipeLimits.RICH_TEXT_MAX_LENGTH) String> recommendations,
 
         @JsonProperty(required = false)
         Optional<@Valid RecipeYieldRequest> recipeYield,
 
         @NotEmptyIfPresent
         @JsonProperty(required = false)
-        Optional<List<@NotBlank String>> categoryIds,
+        Optional<@Size(max = RecipeLimits.CATEGORIES_MAX) List<@NotBlank String>> categoryIds,
 
         @JsonProperty(required = false)
-        Optional<List<@NotBlank String>> tagIds,
+        Optional<@Size(max = RecipeLimits.TAGS_MAX) List<@NotBlank String>> tagIds,
 
         @JsonProperty(required = false)
-        Optional<List<@NotNull @Valid RecipePictureRequest>> coverPictures,
-
-        @NotEmptyIfPresent
-        @JsonProperty(required = false)
-        Optional<List<@NotNull @Valid RecipeIngredientGroupRequest>> ingredientGroups,
+        Optional<@Size(max = RecipeLimits.COVER_PICTURES_MAX) List<@NotNull @Valid RecipePictureRequest>> coverPictures,
 
         @NotEmptyIfPresent
         @JsonProperty(required = false)
-        Optional<List<@NotNull @Valid RecipeStepRequest>> steps
+        Optional<@Size(max = RecipeLimits.INGREDIENT_GROUPS_MAX) List<@NotNull @Valid RecipeIngredientGroupRequest>>
+                ingredientGroups,
+
+        @NotEmptyIfPresent
+        @JsonProperty(required = false)
+        Optional<@Size(max = RecipeLimits.STEPS_MAX) List<@NotNull @Valid RecipeStepRequest>> steps
 ) {
 }

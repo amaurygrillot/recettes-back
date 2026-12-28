@@ -35,8 +35,8 @@ public record UpdateUserRequest(
         Optional<@Size(min = 3, max = 50) String> username,
         Optional<@Size(min = 8, max = 50) String> password,
         Optional<@Email @Size(max = 254) String> email,
-        Optional<String> firstname,
-        Optional<String> lastname,
+        Optional<@Size(max = CreateUserRequest.NAME_MAX_LENGTH) String> firstname,
+        Optional<@Size(max = CreateUserRequest.NAME_MAX_LENGTH) String> lastname,
         Optional<String> currentPassword
 ) {
 }
