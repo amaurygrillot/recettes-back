@@ -1,7 +1,9 @@
 package ilenreste.unpeu.recettesback.configuration;
 
+import org.springframework.security.oauth2.jwt.JwtValidationException;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import ilenreste.unpeu.recettesback.properties.JwtProperties;
-import ilenreste.unpeu.recettesback.services.users.AccountExistsValidator;
+import ilenreste.unpeu.recettesback.services.users.AccountTokenValidator;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.junit.jupiter.api.Test;
@@ -29,8 +31,10 @@ class RsaKeyConfigTest {
 
     private final RsaKeyConfig rsaKeyConfig = new RsaKeyConfig();
     private final JwtIssuerConfig jwtIssuerConfig = new JwtIssuerConfig();
-    /** Every account exists here: what is tested is the signature, not the account (AccountExistsValidatorTest). */
-    private final AccountExistsValidator anyAccount = mock(AccountExistsValidator.class);
+    private static final String ISSUER = "https://recettes.test";
+
+    /** Every account exists here: what is tested is the signature, not the account (AccountTokenValidatorTest). */
+    private final AccountTokenValidator anyAccount = mock(AccountTokenValidator.class);
 
     @BeforeEach
     void everyAccountExists() {
@@ -65,7 +69,7 @@ class RsaKeyConfigTest {
 
         String token = issueWith(keyPair(key));
 
-        assertThat(jwtIssuerConfig.jwtDecoder(publicKey(keyPair(key)), anyAccount).decode(token).getSubject()).isEqualTo("alice");
+        assertThat(jwtIssuerConfig.jwtDecoder(publicKey(keyPair(key)), properties(""), anyAccount).decode(token).getSubject()).isEqualTo("alice");
     }
 
     @Test
@@ -73,7 +77,7 @@ class RsaKeyConfigTest {
         String token = issueWith(keyPair(""));
         RSAPublicKey afterRestart = publicKey(keyPair(""));
 
-        assertThatThrownBy(() -> jwtIssuerConfig.jwtDecoder(afterRestart, anyAccount).decode(token))
+        assertThatThrownBy(() -> jwtIssuerConfig.jwtDecoder(afterRestart, properties(""), anyAccount).decode(token))
                 .isInstanceOf(JwtException.class);
     }
 
@@ -94,12 +98,40 @@ class RsaKeyConfigTest {
 
     @Test
     void thePropertiesNeverPrintTheKey() {
-        assertThat(new JwtProperties("secret")).hasToString("JwtProperties[privateKey=***]");
-        assertThat(new JwtProperties("")).hasToString("JwtProperties[privateKey=none]");
+        assertThat(properties("secret")).hasToString("JwtProperties[privateKey=***, issuer=" + ISSUER + "]");
+        assertThat(properties("")).hasToString("JwtProperties[privateKey=none, issuer=" + ISSUER + "]");
+    }
+
+    /*
+     * Security audit SEC-010: iss names the environment, and a token of another one is refused even with the same key.
+     */
+
+    @Test
+    void aTokenOfAnotherEnvironment_isRefused_evenSignedWithTheSameKey() throws Exception {
+        KeyPair shared = keyPair(encoded(rsa(2048)));
+        JwtDecoder production = jwtIssuerConfig.jwtDecoder(publicKey(shared),
+                new JwtProperties(null, "https://mijotine.fr"), anyAccount);
+
+        assertThatThrownBy(() -> production.decode(issueWith(shared))) // issued as https://recettes.test
+                .isInstanceOf(JwtValidationException.class)
+                .hasMessageContaining("iss");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    void anEnvironmentWithoutAnIssuer_doesNotStart(String blank) {
+        assertThatThrownBy(() -> new JwtProperties(null, blank))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("JWT_ISSUER");
+    }
+
+    private static JwtProperties properties(String privateKey) {
+        return new JwtProperties(privateKey, ISSUER);
     }
 
     private KeyPair keyPair(String privateKey) {
-        return rsaKeyConfig.keyPair(new JwtProperties(privateKey));
+        return rsaKeyConfig.keyPair(properties(privateKey));
     }
 
     private RSAPublicKey publicKey(KeyPair keyPair) {
@@ -107,7 +139,8 @@ class RsaKeyConfigTest {
     }
 
     private String issueWith(KeyPair keyPair) {
-        JwtClaimsSet claims = JwtClaimsSet.builder().subject("alice").expiresAt(Instant.now().plusSeconds(60)).build();
+        JwtClaimsSet claims = JwtClaimsSet.builder().issuer(ISSUER).subject("alice")
+                .expiresAt(Instant.now().plusSeconds(60)).build();
         return jwtIssuerConfig.jwtEncoder(publicKey(keyPair), rsaKeyConfig.rsaPrivateKey(keyPair))
                 .encode(JwtEncoderParameters.from(claims)).getTokenValue();
     }

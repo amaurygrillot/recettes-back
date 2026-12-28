@@ -382,6 +382,29 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
 
+  /users/logout-everywhere:
+    post:
+      tags: [Users]
+      operationId: logoutEverywhere
+      summary: End every session of the calling account
+      description: >-
+        Ends **every** session of the calling account, this one included: every token issued until now answers 401 from
+        then on, on every device, and the member logs in again where they want to. What « log out » can do with tokens
+        that live an hour; changing the password and completing a reset do the same. No body. Requires the `USER` role.
+        See docs/token-revocation.md.
+      security:
+        - bearerAuth: []
+      x-required-role: USER
+      responses:
+        '204':
+          description: Every token of the account is revoked, the one of this request included.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /users/reinit-password:
     put:
       tags: [Users]

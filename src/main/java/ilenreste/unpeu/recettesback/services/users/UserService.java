@@ -204,7 +204,11 @@ public class UserService {
         request.firstname().ifPresent(user::setFirstname);
         request.lastname().ifPresent(user::setLastname);
         request.username().ifPresent(user::setUsername);
-        request.password().ifPresent(password -> user.setPassword(passwordEncoder.encode(password)));
+        request.password().ifPresent(password -> {
+            user.setPassword(passwordEncoder.encode(password));
+            // Ends every session, this one included: a token stolen before the change dies with the old password.
+            user.revokeTokens();
+        });
 
         UserEntity saved = usersRepository.save(user);
         if (changesCredentials) {
@@ -244,11 +248,30 @@ public class UserService {
         // A refusal here rolls the caller's transaction back, the consumed token with it: the link still works.
         commonPasswords.requireUncommon(newPassword);
         user.setPassword(passwordEncoder.encode(newPassword));
+        user.revokeTokens();
         UserEntity saved = usersRepository.save(user);
         log.warn("Password reset applied for user {} from {} via a one-time token", saved.getId(),
                 clientAddress.currentAddress());
         events.publishEvent(new AccountChangedEvent(saved.getId(), saved.getEmail(),
                 Set.of(AccountChange.PASSWORD_RESET)));
+        return mapper.toResponse(saved);
+    }
+
+    /**
+     * Ends every session of the account, the caller's included: every token issued until now carries a lower
+     * {@code tokenVersion} and is refused by {@link AccountTokenValidator} (security audit SEC-010).
+     *
+     * @return the account, whose tokens are all revoked
+     * @throws ResourceNotFoundException (404) the account does not exist
+     */
+    @Transactional
+    public UserResponse logoutEverywhere(String userId) {
+        UserEntity user = usersRepository.findById(userId)
+                .orElseThrow(() -> ResourceNotFoundException.of("user", userId));
+        user.revokeTokens();
+        UserEntity saved = usersRepository.save(user);
+        log.warn("Every session of user {} ended at their request from {}", saved.getId(),
+                clientAddress.currentAddress());
         return mapper.toResponse(saved);
     }
 

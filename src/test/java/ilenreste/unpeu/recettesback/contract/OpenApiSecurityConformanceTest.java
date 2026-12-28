@@ -21,9 +21,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -42,6 +40,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * harmless: ids that name nothing, malformed JSON as a JSON body, and a multipart body with no parts.
  * Spring refuses each of those with a 400 after security has had its say and before any controller or
  * service runs. Nothing is created, changed or deleted; the only rows are the three throwaway accounts.
+ * The one exception is {@link #ENDS_THE_CALLERS_SESSIONS}, which takes no body and so does what it says: it revokes
+ * the caller's token, and the caller logs in again after it.
  * <ul>
  *   <li>a <strong>public</strong> operation answers every caller with something other than 401/403;</li>
  *   <li>a <strong>protected</strong> one answers an anonymous caller 401, a caller whose token lacks
@@ -67,6 +67,9 @@ class OpenApiSecurityConformanceTest {
     private static final String USER = "USER";
     private static final String ADMIN = "USER+ADMIN";
 
+    /** Takes no body, so cannot be made harmless: it revokes every token of the caller (docs/token-revocation.md). */
+    private static final String ENDS_THE_CALLERS_SESSIONS = "/users/logout-everywhere";
+
     /** Who each kind of caller is: the roles its token carries (empty for anonymous). */
     private static final Map<String, Set<String>> ROLES = Map.of(
             ANONYMOUS, Set.of(),
@@ -86,7 +89,7 @@ class OpenApiSecurityConformanceTest {
     private PasswordEncoder passwordEncoder;
 
     private final Map<String, String> authorizations = new LinkedHashMap<>();
-    private final List<TestAccount> accounts = new ArrayList<>();
+    private final Map<String, TestAccount> accounts = new LinkedHashMap<>();
 
     @BeforeAll
     void createCallers() {
@@ -98,13 +101,13 @@ class OpenApiSecurityConformanceTest {
 
     @AfterAll
     void deleteCallers() {
-        accounts.forEach(TestAccount::close);
+        accounts.values().forEach(TestAccount::close);
     }
 
     private void login(String caller, String... roles) {
         TestAccount account = TestAccount.create(usersRepository, rolesRepository, userRolesRepository,
                 passwordEncoder, roles);
-        accounts.add(account);
+        accounts.put(caller, account);
         authorizations.put(caller, account.bearerToken(restTemplate));
     }
 
@@ -122,6 +125,9 @@ class OpenApiSecurityConformanceTest {
     @MethodSource("everyOperationForEveryCaller")
     void securityGivesEachCallerTheAnswerTheContractPromises(OpenApiContract.Operation operation, String caller) {
         int status = send(operation, authorizations.get(caller)).getStatusCode().value();
+        if (operation.path().equals(ENDS_THE_CALLERS_SESSIONS) && accounts.containsKey(caller)) {
+            authorizations.put(caller, accounts.get(caller).bearerToken(restTemplate));
+        }
 
         assertThat(operation.statuses())
                 .as("%s answered %d to a %s caller, and its responses do not document that", operation, status, caller)

@@ -34,6 +34,13 @@ public class UserEntity {
     private boolean enabled;
 
     /**
+     * The version of this account's tokens: each token carries the value it was issued with, and is refused once this
+     * one is higher. Raised by {@link #revokeTokens()}. See docs/token-revocation.md.
+     */
+    @Column(nullable = false)
+    private int tokenVersion;
+
+    /**
      * When an administrator let the account in; {@code null} while it waits. An account that waits cannot log in.
      * Distinct from {@link #enabled}: that one is a moderation switch, and a disabled account is not told apart from
      * a wrong password, whereas a waiting one is told so (to whoever knows its password). See
@@ -66,5 +73,8 @@ public class UserEntity {
     )
     private Set<RoleEntity> roles = new HashSet<>();
 
+    /** Ends every session of this account: the tokens issued until now carry a lower version. */
+    public void revokeTokens() {
+        tokenVersion++;
+    }
 }
-
