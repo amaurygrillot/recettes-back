@@ -93,6 +93,15 @@ class UserCreationIntegrationTest {
         assertThat(width).isGreaterThanOrEqualTo(254);
     }
 
+    /** Security audit SEC-015: an address that is not one made an account nobody could ever reach. */
+    @Test
+    void createUser_returns400_whenTheEmailIsNotAnAddress() {
+        ResponseEntity<String> response = createWithEmail("not-an-email");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(usersRepository.findByUsername(username)).isEmpty();
+    }
+
     @Test
     void createUser_returns400_whenTheEmailIsOneCharacterOverTheMaximum() {
         ResponseEntity<String> response = createWithEmail(emailOfLength(username, 255));
