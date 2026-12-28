@@ -70,6 +70,25 @@ server errors behind this endpoint's deliberately uninformative response. See
 | `app.mail.from`                           | `From:` address on the reset email                                            | `no-reply@recettes.local`              |
 | `spring.mail.*`                           | Standard Spring Boot SMTP settings                                            | placeholder, needs real credentials    |
 
+### The SMTP connection is encrypted, or nothing is sent
+
+The reset e-mail carries a credential: whoever reads the link can take the account. So the connection to the mail
+server must be encrypted, and to the right server. `application.properties` sets three things on top of
+`spring.mail.*` (security audit SEC-017):
+
+- `mail.smtp.starttls.enable=true` offers STARTTLS on port 587;
+- `mail.smtp.starttls.required=true` refuses to go on when the server does not offer it. Without it, Jakarta Mail
+  treats STARTTLS as opportunistic: an attacker on the path who strips the server's `STARTTLS` capability gets the
+  SMTP password and the message in clear;
+- `mail.smtp.ssl.checkserveridentity=true` checks that the certificate names the host we connected to
+  (`smtp.gmail.com` in production), which a trusted chain alone does not prove.
+
+When either check fails, the send fails: it is logged (`Failed to send password reset email`, with the cause) and the
+caller still gets its `202`, as for any delivery failure. A mail server without TLS (a local Mailpit on port 1025 is
+one) therefore needs `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED=false` in that environment's settings; it is
+never relaxed for a server reached over the internet. Port 465 with `mail.smtp.ssl.enable=true` would be the
+equivalent with implicit TLS; Gmail accepts both, and 587 is what is configured.
+
 A used token is deleted at once; an unused one is deleted by the hourly purge once it has expired
 ([data-retention.md](data-retention.md)).
 
