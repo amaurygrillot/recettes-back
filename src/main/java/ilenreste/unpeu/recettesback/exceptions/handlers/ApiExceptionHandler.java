@@ -16,6 +16,7 @@ import ilenreste.unpeu.recettesback.exceptions.ServiceOverloadedException;
 import ilenreste.unpeu.recettesback.exceptions.StorageQuotaExceededException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.log4j.Log4j2;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -145,6 +146,21 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             return problem(HttpStatus.BAD_REQUEST, "The upload was interrupted before it was complete.");
         }
         return handleUnexpected(exception, request);
+    }
+
+    /**
+     * A query string Tomcat cannot parse, such as a parameter with no name ({@code ?&=}): Tomcat 11 throws on the
+     * first read of the parameters instead of skipping the chunk, which reached {@link #handleUnexpected} as a 500
+     * with a stack trace (security audit SEC-015, found by ZAP). It is the request that is malformed, so 400, with
+     * a fixed detail: the exception's message quotes the client's bytes, which have no business in the answer or,
+     * unescaped, in the log.
+     */
+    @ExceptionHandler(InvalidParameterException.class)
+    ResponseEntity<ProblemDetail> handleInvalidParameters(InvalidParameterException exception,
+                                                          HttpServletRequest request) {
+        log.info("Rejecting {} {}: the query string or form body could not be parsed", request.getMethod(),
+                request.getRequestURI());
+        return problem(HttpStatus.BAD_REQUEST, "The query string could not be parsed.");
     }
 
     /**

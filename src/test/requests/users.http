@@ -87,6 +87,24 @@ Content-Type: application/json
     });
 %}
 
+### 3b. Register with an email that is not an address -> 400 Bad Request
+### Security audit SEC-015: @Email, as on the account form. It used to answer 201, an account
+### nobody could ever reach. A first or last name over 100 characters is a 400 too (it was a 500).
+POST {{baseUrl}}/users/create
+Content-Type: application/json
+
+{
+  "username": "not-an-email-user",
+  "password": "{{password}}",
+  "email": "not-an-email"
+}
+
+> {%
+    client.test("Returns 400 for an email that is not an address", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
 ### 4. Register with a blank username -> 400 Bad Request
 POST {{baseUrl}}/users/create
 Content-Type: application/json
@@ -110,10 +128,16 @@ Content-Type: application/json
 ### Random on each run because both the username and the email are unique.
 < {%
     const suffix = Math.random().toString(36).slice(2, 10);
-    const domain = "@example.com";
+    // A well-formed address (local part of 64 at most, domain labels of 63 at most), or @Email refuses it
+    // before its length is looked at: "<suffix>@" + three labels of 63 + one to fill + ".com".
+    const label = "a".repeat(63);
+    const address = (length) => {
+        const rest = length - suffix.length - 1 - 3 * 64 - 4;
+        return suffix + "@" + label + "." + label + "." + label + "." + "b".repeat(rest) + ".com";
+    };
     request.variables.set("longUsername", "long-" + suffix);
-    request.variables.set("email254", suffix + "a".repeat(254 - domain.length - suffix.length) + domain);
-    request.variables.set("email255", suffix + "a".repeat(255 - domain.length - suffix.length) + domain);
+    request.variables.set("email254", address(254));
+    request.variables.set("email255", address(255));
 %}
 POST {{baseUrl}}/users/create
 Content-Type: application/json
