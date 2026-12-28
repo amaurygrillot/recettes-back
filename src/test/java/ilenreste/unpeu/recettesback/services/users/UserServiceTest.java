@@ -44,13 +44,15 @@ class UserServiceTest {
     private AuthenticationRateLimiter rateLimiter;
     @Mock
     private PasswordResetTokenService resetTokens;
+    @Mock
+    private ClientAddressResolver clientAddress;
 
     private UserService userService;
 
     @BeforeEach
     void setUp() {
         userService = new UserService(usersRepository, rolesRepository, userRolesRepository,
-                passwordEncoder, new UserMapper(), rateLimiter, resetTokens);
+                passwordEncoder, new UserMapper(), rateLimiter, resetTokens, clientAddress);
     }
 
     @Test

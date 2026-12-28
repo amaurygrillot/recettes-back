@@ -22,10 +22,13 @@ public class LoginService {
 
     private final AuthenticationManager authenticationManager;
     private final AuthenticationRateLimiter rateLimiter;
+    private final ClientAddressResolver clientAddress;
 
-    public LoginService(AuthenticationManager authenticationManager, AuthenticationRateLimiter rateLimiter) {
+    public LoginService(AuthenticationManager authenticationManager, AuthenticationRateLimiter rateLimiter,
+                        ClientAddressResolver clientAddress) {
         this.authenticationManager = authenticationManager;
         this.rateLimiter = rateLimiter;
+        this.clientAddress = clientAddress;
     }
 
     /**
@@ -43,9 +46,13 @@ public class LoginService {
                     new UsernamePasswordAuthenticationToken(username, password));
             rateLimiter.recordLoginSuccess(username);
             requireApproved(authentication);
+            // A success is logged too (security audit SEC-009): "who logged in, from where" is the first question of
+            // a member reporting a hijacked account. By id, never by username (docs/security-logging.md).
+            log.info("Login succeeded for user {} from {}", userIdOf(authentication), clientAddress.currentAddress());
             return authentication;
         } catch (AuthenticationException failure) {
-            log.info("Login refused: {}", failure.getClass().getSimpleName());
+            // Not the username typed: it is sometimes the password, typed in the wrong field.
+            log.info("Login refused from {}: {}", clientAddress.currentAddress(), failure.getClass().getSimpleName());
             rateLimiter.recordLoginFailure(username);
             throw failure;
         }
@@ -55,6 +62,10 @@ public class LoginService {
      * Checked <em>after</em> the password, unlike {@code enabled}, which Spring Security checks before it: telling a
      * waiting account apart is only safe once the caller has proved they own it.
      */
+    private static String userIdOf(Authentication authentication) {
+        return authentication.getPrincipal() instanceof CustomUserDetails user ? user.getId() : "unknown";
+    }
+
     private static void requireApproved(Authentication authentication) {
         if (authentication.getPrincipal() instanceof CustomUserDetails user && !user.isApproved()) {
             log.info("Login refused: account {} waits for approval", user.getId());

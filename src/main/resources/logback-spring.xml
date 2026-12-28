@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Spring Boot's own console configuration, with one change: the message (%m, %msg, %message) has its CR and LF escaped,
+so that what a member typed cannot forge a log line (security audit SEC-009, docs/security-logging.md).
+
+The conversion rules come first: Logback reads them when it parses the appender's pattern, which the include below
+does. Only the console: the back end writes to its standard output and nowhere else (docs/data-retention.md), which is
+why this does not include base.xml, whose file appender would write a spring.log into the read-only container.
+-->
+<configuration>
+    <conversionRule conversionWord="m" class="ilenreste.unpeu.recettesback.logging.CrlfEscapingMessageConverter"/>
+    <conversionRule conversionWord="msg" class="ilenreste.unpeu.recettesback.logging.CrlfEscapingMessageConverter"/>
+    <conversionRule conversionWord="message" class="ilenreste.unpeu.recettesback.logging.CrlfEscapingMessageConverter"/>
+
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>

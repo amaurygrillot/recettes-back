@@ -71,8 +71,9 @@ unused token stayed in the table until its account asked for another one or was 
 ## Logs
 
 **What the back end's logs may contain**: the ids (UUIDs) of the accounts, recipes, lists and pictures involved in an
-operation, counts and durations, and error details. **The client's IP address** appears only when a rate limit refuses
-a request (`AuthenticationRateLimiter`, `warn`). They must never contain a password or a hash of one, a token (reset
+operation, counts and durations, and error details. **The client's IP address** appears only on the security events
+of [security-logging.md](security-logging.md): a login, a refused login, a rate-limit refusal, a credential change or
+reset, an access denial, a broken token. They must never contain a password or a hash of one, a token (reset
 link, JWT), an e-mail address, a username, a first or last name, or a recipe's content. The privacy page promises
 exactly that (« ni ton mot de passe, ni ton adresse e-mail, ni ton nom d'utilisateur »), so **a new log line names an
 account by its id, never by what identifies it to a person**.
