@@ -1,5 +1,7 @@
 package ilenreste.unpeu.recettesback.models.users.requests;
 
+import ilenreste.unpeu.recettesback.validation.PasswordPolicy;
+import ilenreste.unpeu.recettesback.validation.MaxUtf8Bytes;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Size;
 
@@ -33,7 +35,8 @@ import java.util.Optional;
 public record UpdateUserRequest(
 
         Optional<@Size(min = 3, max = 50) String> username,
-        Optional<@Size(min = 8, max = 50) String> password,
+        Optional<@Size(min = PasswordPolicy.MIN_LENGTH, max = PasswordPolicy.MAX_LENGTH)
+                @MaxUtf8Bytes(PasswordPolicy.MAX_UTF8_BYTES) String> password,
         Optional<@Email @Size(max = 254) String> email,
         Optional<@Size(max = CreateUserRequest.NAME_MAX_LENGTH) String> firstname,
         Optional<@Size(max = CreateUserRequest.NAME_MAX_LENGTH) String> lastname,

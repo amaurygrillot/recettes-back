@@ -382,6 +382,29 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
 
+  /users/logout-everywhere:
+    post:
+      tags: [Users]
+      operationId: logoutEverywhere
+      summary: End every session of the calling account
+      description: >-
+        Ends **every** session of the calling account, this one included: every token issued until now answers 401 from
+        then on, on every device, and the member logs in again where they want to. What « log out » can do with tokens
+        that live an hour; changing the password and completing a reset do the same. No body. Requires the `USER` role.
+        See docs/token-revocation.md.
+      security:
+        - bearerAuth: []
+      x-required-role: USER
+      responses:
+        '204':
+          description: Every token of the account is revoked, the one of this request included.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /users/reinit-password:
     put:
       tags: [Users]
@@ -1977,8 +2000,12 @@ components:
           maxLength: 50
         password:
           type: string
-          minLength: 8
-          maxLength: 50
+          minLength: 12
+          maxLength: 128
+          description: >-
+            12 to 128 characters and at most 72 bytes in UTF-8 (BCrypt's limit: 72 ASCII characters, an accented letter
+            counts as two); a 400 otherwise. A password on the list of the most used ones is refused with a 400 whose
+            problem `type` is `urn:recettes:problem:common-password`. See docs/password-policy.md.
         email:
           type: string
           format: email
@@ -2000,8 +2027,12 @@ components:
           maxLength: 50
         password:
           type: string
-          minLength: 8
-          maxLength: 50
+          minLength: 12
+          maxLength: 128
+          description: >-
+            12 to 128 characters and at most 72 bytes in UTF-8 (BCrypt's limit: 72 ASCII characters, an accented letter
+            counts as two); a 400 otherwise. A password on the list of the most used ones is refused with a 400 whose
+            problem `type` is `urn:recettes:problem:common-password`. See docs/password-policy.md.
         email:
           type: string
           description: Must be a valid email address.
@@ -2038,8 +2069,12 @@ components:
           minLength: 1
         newPassword:
           type: string
-          minLength: 8
-          maxLength: 50
+          minLength: 12
+          maxLength: 128
+          description: >-
+            12 to 128 characters and at most 72 bytes in UTF-8 (BCrypt's limit: 72 ASCII characters, an accented letter
+            counts as two); a 400 otherwise. A password on the list of the most used ones is refused with a 400 whose
+            problem `type` is `urn:recettes:problem:common-password`. See docs/password-policy.md.
     UserResponse:
       type: object
       properties:

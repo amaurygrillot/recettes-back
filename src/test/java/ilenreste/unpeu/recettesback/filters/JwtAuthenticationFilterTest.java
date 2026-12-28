@@ -1,5 +1,6 @@
 package ilenreste.unpeu.recettesback.filters;
 
+import ilenreste.unpeu.recettesback.properties.JwtProperties;
 import ilenreste.unpeu.recettesback.repositories.users.RolesRepository;
 import ilenreste.unpeu.recettesback.repositories.users.UserRolesRepository;
 import ilenreste.unpeu.recettesback.repositories.users.UsersRepository;
@@ -44,6 +45,8 @@ class JwtAuthenticationFilterTest {
     @Autowired
     private JwtEncoder jwtEncoder;
     @Autowired
+    private JwtProperties jwtProperties;
+    @Autowired
     private UsersRepository usersRepository;
     @Autowired
     private RolesRepository rolesRepository;
@@ -66,9 +69,13 @@ class JwtAuthenticationFilterTest {
     }
 
     private String mintToken(String userId, String... roles) {
+        return mintTokenAs(jwtProperties.issuer(), userId, roles);
+    }
+
+    private String mintTokenAs(String issuer, String userId, String... roles) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer("self")
+                .issuer(issuer)
                 .issuedAt(now)
                 .expiresAt(now.plusSeconds(3600))
                 .subject("jane")
@@ -125,6 +132,15 @@ class JwtAuthenticationFilterTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
+    /** Security audit SEC-010: a well-signed token of another environment (the recette's, say) is refused here. */
+    @Test
+    void protectedEndpoint_returns401_whenTheTokenWasIssuedByAnotherEnvironment() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + mintTokenAs("https://other.example", account.id(), "USER"));
+
+        assertThat(callProtectedEndpoint(headers).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
     /** A well-signed, unexpired token of an account that no longer exists: see docs/account-deletion.md. */
     @Test
     void protectedEndpoint_returns401_whenTheTokensAccountDoesNotExist() {
@@ -171,7 +187,7 @@ class JwtAuthenticationFilterTest {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<String> request = new HttpEntity<>("""
-                {"username":"","password":"Password123","email":"jane@example.com"}
+                {"username":"","password":"Password1234!","email":"jane@example.com"}
                 """, headers);
 
         ResponseEntity<String> response =

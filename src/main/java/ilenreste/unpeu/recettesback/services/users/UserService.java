@@ -52,12 +52,13 @@ public class UserService {
     private final PasswordResetTokenService resetTokens;
     private final ClientAddressResolver clientAddress;
     private final ApplicationEventPublisher events;
+    private final CommonPasswords commonPasswords;
 
     public UserService(
             UsersRepository usersRepository, RolesRepository rolesRepository, UserRolesRepository userRolesRepository,
             PasswordEncoder passwordEncoder, UserMapper mapper, AuthenticationRateLimiter rateLimiter,
             PasswordResetTokenService resetTokens, ClientAddressResolver clientAddress,
-            ApplicationEventPublisher events
+            ApplicationEventPublisher events, CommonPasswords commonPasswords
     ) {
         this.usersRepository = usersRepository;
         this.rolesRepository = rolesRepository;
@@ -68,6 +69,7 @@ public class UserService {
         this.resetTokens = resetTokens;
         this.clientAddress = clientAddress;
         this.events = events;
+        this.commonPasswords = commonPasswords;
     }
 
     /**
@@ -86,6 +88,8 @@ public class UserService {
      */
     @Transactional
     public UserResponse createUser(CreateUserRequest request) {
+        // Before the limit, like the validation it completes: a refused password is no attempt to count.
+        commonPasswords.requireUncommon(request.password());
         rateLimiter.requireRegistrationPermit();
         if (usersRepository.existsByUsername(request.username())) {
             log.info("Refusing to create an account: the username is already taken");
@@ -190,6 +194,7 @@ public class UserService {
         if (changesCredentials || renames) {
             requireCurrentPassword(user, request.currentPassword());
         }
+        request.password().ifPresent(commonPasswords::requireUncommon);
         requireUnusedUsername(user, request.username());
         requireUnusedEmail(user, request.email());
         // Read before the change: an e-mail change is announced to the old address, the one a hijacked account warns.
@@ -199,7 +204,11 @@ public class UserService {
         request.firstname().ifPresent(user::setFirstname);
         request.lastname().ifPresent(user::setLastname);
         request.username().ifPresent(user::setUsername);
-        request.password().ifPresent(password -> user.setPassword(passwordEncoder.encode(password)));
+        request.password().ifPresent(password -> {
+            user.setPassword(passwordEncoder.encode(password));
+            // Ends every session, this one included: a token stolen before the change dies with the old password.
+            user.revokeTokens();
+        });
 
         UserEntity saved = usersRepository.save(user);
         if (changesCredentials) {
@@ -236,12 +245,33 @@ public class UserService {
      */
     @Transactional
     public UserResponse applyNewPassword(UserEntity user, String newPassword) {
+        // A refusal here rolls the caller's transaction back, the consumed token with it: the link still works.
+        commonPasswords.requireUncommon(newPassword);
         user.setPassword(passwordEncoder.encode(newPassword));
+        user.revokeTokens();
         UserEntity saved = usersRepository.save(user);
         log.warn("Password reset applied for user {} from {} via a one-time token", saved.getId(),
                 clientAddress.currentAddress());
         events.publishEvent(new AccountChangedEvent(saved.getId(), saved.getEmail(),
                 Set.of(AccountChange.PASSWORD_RESET)));
+        return mapper.toResponse(saved);
+    }
+
+    /**
+     * Ends every session of the account, the caller's included: every token issued until now carries a lower
+     * {@code tokenVersion} and is refused by {@link AccountTokenValidator} (security audit SEC-010).
+     *
+     * @return the account, whose tokens are all revoked
+     * @throws ResourceNotFoundException (404) the account does not exist
+     */
+    @Transactional
+    public UserResponse logoutEverywhere(String userId) {
+        UserEntity user = usersRepository.findById(userId)
+                .orElseThrow(() -> ResourceNotFoundException.of("user", userId));
+        user.revokeTokens();
+        UserEntity saved = usersRepository.save(user);
+        log.warn("Every session of user {} ended at their request from {}", saved.getId(),
+                clientAddress.currentAddress());
         return mapper.toResponse(saved);
     }
 

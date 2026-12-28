@@ -95,6 +95,19 @@ public class UserController implements UsersApi {
     }
 
     /**
+     * Ends every session of <strong>the calling account</strong>, this one included, and answers {@code 204}. See
+     * docs/token-revocation.md.
+     */
+    @Override
+    public ResponseEntity<Void> logoutEverywhere() {
+        String userId = currentUserService.currentUserId()
+                .orElseThrow(() -> new ForbiddenOperationException(
+                        "You must be signed in to log out everywhere."));
+        userService.logoutEverywhere(userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
      * Completes the "forgot password" flow: sets a new password if the token
      * from the reset email is valid for the given account.
      * <p>
