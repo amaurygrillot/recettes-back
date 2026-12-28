@@ -176,19 +176,19 @@ class UserServiceTest {
 
     @Test
     void updateUser_appliesANonCredentialFieldWithoutAskingForTheCurrentPassword() {
-        // Renaming yourself is not a credential change: demanding a password to fix a typo would
+        // Fixing your first name is not a credential change: demanding a password to fix a typo would
         // train people to type it into whatever asks.
         UserEntity user = new UserEntity();
         user.setId("user-1");
         when(usersRepository.findById("user-1")).thenReturn(Optional.of(user));
         returnsWhatItIsGiven();
         UpdateUserRequest request = new UpdateUserRequest(
-                Optional.of("newname"), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of("Newname"), Optional.empty(), Optional.empty());
 
         userService.updateUser("user-1", request);
 
-        assertThat(user.getUsername()).isEqualTo("newname");
+        assertThat(user.getFirstname()).isEqualTo("Newname");
         verify(usersRepository).save(user);
         verifyNoInteractions(resetTokens);
     }
@@ -292,6 +292,51 @@ class UserServiceTest {
      * back, so together one leaked token became an account the owner could not recover.
      */
 
+    /*
+     * Security audit SEC-014: the username is what logs in, so a rename by a stolen token locks the owner out.
+     */
+
+    @Test
+    void updateUser_refusesARenameWithNoCurrentPassword() {
+        UserEntity user = accountWithKnownPassword();
+
+        assertThatThrownBy(() -> userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.of("new-username"), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty())))
+                .isInstanceOf(ForbiddenOperationException.class)
+                .hasMessageContaining("current password");
+
+        assertThat(user.getUsername()).isEqualTo("old-username");
+        verify(usersRepository, never()).save(any());
+    }
+
+    @Test
+    void updateUser_refusesARenameWithTheWrongCurrentPassword() {
+        UserEntity user = accountWithKnownPassword();
+
+        assertThatThrownBy(() -> userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.of("new-username"), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.of("WrongPassword1"))))
+                .isInstanceOf(ForbiddenOperationException.class);
+
+        assertThat(user.getUsername()).isEqualTo("old-username");
+    }
+
+    @Test
+    void updateUser_renames_withTheCurrentPassword() {
+        UserEntity user = accountWithKnownPassword();
+        currentPasswordIsCorrect();
+        returnsWhatItIsGiven();
+
+        userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.of("new-username"), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1")));
+
+        assertThat(user.getUsername()).isEqualTo("new-username");
+        // A rename is not a password or e-mail change: the reset link, which mails the address, stays valid.
+        verifyNoInteractions(resetTokens);
+    }
+
     @Test
     void updateUser_refusesAPasswordChangeWithNoCurrentPassword() {
         UserEntity user = accountWithKnownPassword();
@@ -361,15 +406,13 @@ class UserServiceTest {
 
     @Test
     void updateUser_refusesAUsernameAlreadyTakenByAnotherAccount() {
-        UserEntity user = new UserEntity();
-        user.setId("user-1");
-        user.setUsername("mine");
-        when(usersRepository.findById("user-1")).thenReturn(Optional.of(user));
+        accountWithKnownPassword();
+        currentPasswordIsCorrect();
         when(usersRepository.existsByUsername("taken")).thenReturn(true);
 
         UpdateUserRequest request = new UpdateUserRequest(
                 Optional.of("taken"), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1"));
 
         // A 409 naming the field, not a DataIntegrityViolationException at commit time - which
         // would have surfaced after "Updated user {id}" was already logged as a success.

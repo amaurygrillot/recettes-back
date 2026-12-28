@@ -295,8 +295,9 @@ paths:
       summary: Update the calling account
       description: >-
         Updates **the calling account**: there is no id in the path and the body cannot name one. Every field is
-        optional and an absent one is left alone. Changing `password` or `email` also needs `currentPassword`, as proof
-        that the caller is the account holder and not merely someone holding their token.
+        optional and an absent one is left alone. Changing `password` or `email`, or changing `username` to another
+        value, also needs `currentPassword`, as proof that the caller is the account holder and not merely someone
+        holding their token: the username is what logs in.
         Requires the `USER` role.
       security:
         - bearerAuth: []
@@ -321,7 +322,7 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           description: >-
-            The token's role is not enough, or `currentPassword` is missing or wrong for a password or email change.
+            The token's role is not enough, or `currentPassword` is missing or wrong for a password, email or username change.
           content:
             application/problem+json:
               schema:
@@ -2007,7 +2008,9 @@ components:
           type: string
         currentPassword:
           type: string
-          description: Required when `password` or `email` is present, and ignored otherwise.
+          description: >-
+            Required when `password` or `email` is present, or when `username` differs from the current one; ignored
+            otherwise.
     DeleteAccountRequest:
       type: object
       required: [currentPassword]
