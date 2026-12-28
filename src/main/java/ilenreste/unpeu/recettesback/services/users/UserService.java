@@ -52,12 +52,13 @@ public class UserService {
     private final PasswordResetTokenService resetTokens;
     private final ClientAddressResolver clientAddress;
     private final ApplicationEventPublisher events;
+    private final CommonPasswords commonPasswords;
 
     public UserService(
             UsersRepository usersRepository, RolesRepository rolesRepository, UserRolesRepository userRolesRepository,
             PasswordEncoder passwordEncoder, UserMapper mapper, AuthenticationRateLimiter rateLimiter,
             PasswordResetTokenService resetTokens, ClientAddressResolver clientAddress,
-            ApplicationEventPublisher events
+            ApplicationEventPublisher events, CommonPasswords commonPasswords
     ) {
         this.usersRepository = usersRepository;
         this.rolesRepository = rolesRepository;
@@ -68,6 +69,7 @@ public class UserService {
         this.resetTokens = resetTokens;
         this.clientAddress = clientAddress;
         this.events = events;
+        this.commonPasswords = commonPasswords;
     }
 
     /**
@@ -86,6 +88,8 @@ public class UserService {
      */
     @Transactional
     public UserResponse createUser(CreateUserRequest request) {
+        // Before the limit, like the validation it completes: a refused password is no attempt to count.
+        commonPasswords.requireUncommon(request.password());
         rateLimiter.requireRegistrationPermit();
         if (usersRepository.existsByUsername(request.username())) {
             log.info("Refusing to create an account: the username is already taken");
@@ -190,6 +194,7 @@ public class UserService {
         if (changesCredentials || renames) {
             requireCurrentPassword(user, request.currentPassword());
         }
+        request.password().ifPresent(commonPasswords::requireUncommon);
         requireUnusedUsername(user, request.username());
         requireUnusedEmail(user, request.email());
         // Read before the change: an e-mail change is announced to the old address, the one a hijacked account warns.
@@ -236,6 +241,8 @@ public class UserService {
      */
     @Transactional
     public UserResponse applyNewPassword(UserEntity user, String newPassword) {
+        // A refusal here rolls the caller's transaction back, the consumed token with it: the link still works.
+        commonPasswords.requireUncommon(newPassword);
         user.setPassword(passwordEncoder.encode(newPassword));
         UserEntity saved = usersRepository.save(user);
         log.warn("Password reset applied for user {} from {} via a one-time token", saved.getId(),

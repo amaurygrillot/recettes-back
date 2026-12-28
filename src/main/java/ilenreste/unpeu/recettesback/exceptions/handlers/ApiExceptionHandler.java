@@ -1,5 +1,6 @@
 package ilenreste.unpeu.recettesback.exceptions.handlers;
 
+import ilenreste.unpeu.recettesback.exceptions.CommonPasswordException;
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeListEntity;
 import ilenreste.unpeu.recettesback.exceptions.AccountPendingApprovalException;
 import ilenreste.unpeu.recettesback.exceptions.ForbiddenOperationException;
@@ -206,6 +207,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<ProblemDetail> handleStorageQuota(StorageQuotaExceededException exception) {
         log.info("Storage quota refused an upload: {}", exception.getMessage());
         return problem(StorageQuotaExceededException.TYPE, StorageQuotaExceededException.TITLE, exception.getMessage());
+    }
+
+    /** A new password on the list of common ones: a 400 with a {@code type} of its own (docs/password-policy.md). */
+    @ExceptionHandler(CommonPasswordException.class)
+    ResponseEntity<ProblemDetail> handleCommonPassword(CommonPasswordException exception) {
+        return problem(HttpStatus.BAD_REQUEST, CommonPasswordException.TYPE, CommonPasswordException.TITLE,
+                exception.getMessage());
     }
 
     /** The right password for an account that waits for approval: a 403 with a {@code type} of its own. */

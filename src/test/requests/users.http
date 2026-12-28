@@ -21,7 +21,7 @@
 
 @baseUrl = http://localhost:8080
 @username = jane
-@password = Password123
+@password = Password1234!
 @email = jane@example.com
 
 ### 1. Register -> 201 Created, with a Location header and the stored account
@@ -84,6 +84,58 @@ Content-Type: application/json
 > {%
     client.test("Returns 400", function () {
         client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
+### 3c. Register with 11 characters, one under the minimum -> 400 Bad Request
+### Security audit SEC-013 (docs/password-policy.md): 12 to 128 characters, at most 72 bytes in UTF-8.
+POST {{baseUrl}}/users/create
+Content-Type: application/json
+
+{
+  "username": "eleven",
+  "password": "Abcdefgh12!",
+  "email": "eleven@example.com"
+}
+
+> {%
+    client.test("Returns 400 under 12 characters", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
+### 3d. Register with 40 accented letters (80 bytes in UTF-8) -> 400 Bad Request, not 500
+### BCrypt reads 72 bytes at most and refused them with an exception; now a validation failure.
+POST {{baseUrl}}/users/create
+Content-Type: application/json
+
+{
+  "username": "accents",
+  "password": "éééééééééééééééééééééééééééééééééééééééé",
+  "email": "accents@example.com"
+}
+
+> {%
+    client.test("Returns 400 over 72 bytes", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+    });
+%}
+
+### 3e. Register with one of the most used passwords -> 400 Bad Request, typed
+### The problem's type is urn:recettes:problem:common-password, so the form can say it on the field.
+POST {{baseUrl}}/users/create
+Content-Type: application/json
+
+{
+  "username": "common",
+  "password": "qwerty123456",
+  "email": "common@example.com"
+}
+
+> {%
+    client.test("Returns 400 with the common-password type", function () {
+        client.assert(response.status === 400, "Expected 400 but got " + response.status);
+        client.assert(response.body.type === "urn:recettes:problem:common-password", "Expected the typed problem");
     });
 %}
 

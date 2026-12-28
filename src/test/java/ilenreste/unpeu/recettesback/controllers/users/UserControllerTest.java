@@ -91,7 +91,7 @@ class UserControllerTest {
         mockMvc.perform(post("/users/create")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"jane","password":"Password123","email":"jane@example.com","firstname":"Jane","lastname":"Doe"}
+                                {"username":"jane","password":"Password1234!","email":"jane@example.com","firstname":"Jane","lastname":"Doe"}
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "/users/user-1"))
@@ -110,7 +110,7 @@ class UserControllerTest {
         mockMvc.perform(post("/users/create")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"jane","password":"Password123","email":"jane@example.com","firstname":"Jane","lastname":"Doe"}
+                                {"username":"jane","password":"Password1234!","email":"jane@example.com","firstname":"Jane","lastname":"Doe"}
                                 """))
                 .andExpect(status().isConflict());
     }
@@ -122,7 +122,7 @@ class UserControllerTest {
         mockMvc.perform(post("/users/create")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"jane","password":"Password123","email":"jane@example.com","firstname":"Jane","lastname":"Doe"}
+                                {"username":"jane","password":"Password1234!","email":"jane@example.com","firstname":"Jane","lastname":"Doe"}
                                 """))
                 .andExpect(status().isInternalServerError());
     }
@@ -146,7 +146,7 @@ class UserControllerTest {
 
     private static String createBody(String email) {
         return """
-                {"username":"jane","password":"Password123","email":"%s"}
+                {"username":"jane","password":"Password1234!","email":"%s"}
                 """.formatted(email);
     }
 
@@ -155,7 +155,7 @@ class UserControllerTest {
         mockMvc.perform(post("/users/create")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"","password":"Password123","email":"jane@example.com"}
+                                {"username":"","password":"Password1234!","email":"jane@example.com"}
                                 """))
                 .andExpect(status().isBadRequest());
 
@@ -352,11 +352,11 @@ class UserControllerTest {
         mockMvc.perform(post("/users/delete")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"currentPassword":"Password123"}
+                                {"currentPassword":"Password1234!"}
                                 """))
                 .andExpect(status().isNoContent());
 
-        verify(accountDeletionService).deleteOwnAccount("user-1", new DeleteAccountRequest("Password123"));
+        verify(accountDeletionService).deleteOwnAccount("user-1", new DeleteAccountRequest("Password1234!"));
     }
 
     @Test
@@ -378,7 +378,7 @@ class UserControllerTest {
         mockMvc.perform(post("/users/delete")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"currentPassword":"Password123"}
+                                {"currentPassword":"Password1234!"}
                                 """))
                 .andExpect(status().isForbidden());
 
@@ -394,7 +394,7 @@ class UserControllerTest {
         mockMvc.perform(post("/users/delete")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"currentPassword":"Password123"}
+                                {"currentPassword":"Password1234!"}
                                 """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.type").value(LastAdministratorException.TYPE.toString()));
