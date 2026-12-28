@@ -1980,12 +1980,16 @@ components:
           maxLength: 50
         email:
           type: string
+          format: email
+          description: Must be a valid email address.
           minLength: 3
           maxLength: 254
         firstname:
           type: string
+          maxLength: 100
         lastname:
           type: string
+          maxLength: 100
     UpdateUserRequest:
       type: object
       properties:
@@ -2003,8 +2007,10 @@ components:
           maxLength: 254
         firstname:
           type: string
+          maxLength: 100
         lastname:
           type: string
+          maxLength: 100
         currentPassword:
           type: string
           description: Required when `password` or `email` is present, and ignored otherwise.
@@ -2178,6 +2184,7 @@ components:
       properties:
         text:
           type: string
+          maxLength: 20000
           description: On an update, blank text removes the introduction.
     RecipePictureRequest:
       type: object
@@ -2213,6 +2220,7 @@ components:
           maxLength: 200
         ingredients:
           type: array
+          maxItems: 50
           items:
             $ref: '#/components/schemas/RecipeIngredientRequest'
     RecipeStepRequest:
@@ -2222,8 +2230,11 @@ components:
         instruction:
           type: string
           minLength: 1
+          maxLength: 20000
+          description: HTML.
         pictures:
           type: array
+          maxItems: 10
           items:
             $ref: '#/components/schemas/RecipePictureRequest'
     RecipeYieldRequest:
@@ -2257,28 +2268,34 @@ components:
           $ref: '#/components/schemas/RecipeIntroductionRequest'
         recommendations:
           type: string
+          maxLength: 20000
         recipeYield:
           $ref: '#/components/schemas/RecipeYieldRequest'
         categoryIds:
           type: array
+          maxItems: 20
           description: At least one.
           items:
             type: string
         tagIds:
           type: array
+          maxItems: 30
           items:
             type: string
         coverPictures:
           type: array
+          maxItems: 10
           items:
             $ref: '#/components/schemas/RecipePictureRequest'
         ingredientGroups:
           type: array
+          maxItems: 20
           description: At least one.
           items:
             $ref: '#/components/schemas/RecipeIngredientGroupRequest'
         steps:
           type: array
+          maxItems: 100
           description: At least one.
           items:
             $ref: '#/components/schemas/RecipeStepRequest'
@@ -2293,26 +2310,32 @@ components:
           $ref: '#/components/schemas/RecipeIntroductionRequest'
         recommendations:
           type: string
+          maxLength: 20000
         recipeYield:
           $ref: '#/components/schemas/RecipeYieldRequest'
         categoryIds:
           type: array
+          maxItems: 20
           items:
             type: string
         tagIds:
           type: array
+          maxItems: 30
           items:
             type: string
         coverPictures:
           type: array
+          maxItems: 10
           items:
             $ref: '#/components/schemas/RecipePictureRequest'
         ingredientGroups:
           type: array
+          maxItems: 20
           items:
             $ref: '#/components/schemas/RecipeIngredientGroupRequest'
         steps:
           type: array
+          maxItems: 100
           items:
             $ref: '#/components/schemas/RecipeStepRequest'
     RecipeAuthorResponse:

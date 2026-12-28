@@ -203,13 +203,33 @@ writes a long step, and surfaces as a `DataIntegrityViolationException` reported
 lost.
 
 `text` rather than `@Lob`: in PostgreSQL `text` and `varchar` are the same storage with the same performance minus the
-length check, so unbounded costs nothing, while `@Lob` maps to a large object with a separate handle and its own
+length check, so an unbounded column costs nothing, while `@Lob` maps to a large object with a separate handle and its own
 transaction semantics — the wrong tool for a string that is at most a few kilobytes.
 
 Storing markup means it must be **escaped or sanitised where it is rendered**. Nothing here strips it: this API records
 what the author wrote, and a sanitiser that silently rewrote their formatting would be its own bug. The authors are
 authenticated friends and family, so the exposure is small, but it is a real stored-XSS surface and the frontend is
 where it has to be closed.
+
+### How much a recipe may hold
+
+The columns are unbounded; the **requests** are not (security audit SEC-015). Without a limit one member could store
+megabytes per field, and every visitor of the recipe then downloads and renders them. `RecipeLimits` holds the bounds,
+shared by `CreateRecipeRequest` and `UpdateRecipeRequest` and mirrored as `maxLength` / `maxItems` in `openapi.yaml`:
+
+| What | At most |
+|---|---|
+| HTML of an introduction, a step, the recommendations | 20 000 characters each |
+| Steps | 100 |
+| Ingredient groups / lines per group | 20 / 50 |
+| Cover pictures / pictures per step | 10 / 10 |
+| Categories / tags | 20 / 30 |
+
+Each is far above a real recipe (a long one has 15 steps and 25 lines) and far below what makes a body expensive, so a
+member never meets them; past one the answer is `400` naming the field. The whole body is capped at 1 MiB before it
+reaches the application (the edge and the front Caddy). A picture's alternative text is 500 characters, as it always was
+in the contract; its columns were `varchar(255)`, so 256 to 500 failed at the insert with a 500, and migration V5
+widened them.
 
 ### Ordered child tables
 

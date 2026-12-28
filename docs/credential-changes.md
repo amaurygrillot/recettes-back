@@ -71,6 +71,12 @@ This is not cosmetic. A stored value that is not an address breaks `POST /auth/r
 goes nowhere, and the failure surfaces as *"no mail ever arrived"* — nowhere near the request that caused it, and on the
 one flow whose error handling is deliberately uninformative, so nothing in the response can hint at the cause.
 
+Registration (`CreateUserRequest.email`) had only the length check, and took `not-an-email` with a `201`; it is
+`@Email` too since security audit SEC-015. A well-formed address of 254 characters needs a long domain: `@Email`
+refuses a local part over 64 characters and a domain label over 63, which is why `HttpTestSupport.emailOfLength` builds
+the domain out of labels. First and last names are 100 characters at most, on both routes; past the column's 255 they
+used to fail at the insert with a 500.
+
 ## Uniqueness is pre-checked on update too
 
 `createUser` already checked `existsByUsername` before inserting. `updateUser` checked nothing, even though
