@@ -5,6 +5,7 @@ import java.time.Duration;
 import ilenreste.unpeu.recettesback.entities.users.RoleEntity;
 import ilenreste.unpeu.recettesback.entities.users.UserEntity;
 import ilenreste.unpeu.recettesback.entities.users.UserRolesEntity;
+import ilenreste.unpeu.recettesback.exceptions.CommonPasswordException;
 import ilenreste.unpeu.recettesback.exceptions.ForbiddenOperationException;
 import ilenreste.unpeu.recettesback.exceptions.ResourceConflictException;
 import ilenreste.unpeu.recettesback.mappers.users.UserMapper;
@@ -56,12 +57,13 @@ class UserServiceTest {
     @BeforeEach
     void setUp() {
         userService = new UserService(usersRepository, rolesRepository, userRolesRepository,
-                passwordEncoder, new UserMapper(), rateLimiter, resetTokens, clientAddress, events);
+                passwordEncoder, new UserMapper(), rateLimiter, resetTokens, clientAddress, events,
+                new CommonPasswords());
     }
 
     @Test
     void createUser_looksNothingUp_whenRateLimited() {
-        CreateUserRequest request = new CreateUserRequest("jane", "Password123", "jane@example.com", "Jane", "Doe");
+        CreateUserRequest request = new CreateUserRequest("jane", "Password1234!", "jane@example.com", "Jane", "Doe");
         doThrow(new RateLimitExceededException("Too many attempts.",
                 Duration.ofHours(1))).when(rateLimiter).requireRegistrationPermit();
 
@@ -71,9 +73,52 @@ class UserServiceTest {
         verifyNoInteractions(usersRepository, rolesRepository, userRolesRepository, passwordEncoder);
     }
 
+    /*
+     * Security audit SEC-013: a password on the list of the most used ones is refused wherever a password is set,
+     * whatever its case, before anything is looked up or written.
+     */
+
+    @Test
+    void createUser_refusesACommonPassword_beforeCountingTheAttempt() {
+        CreateUserRequest request = new CreateUserRequest("jane", "Qwerty123456", "jane@example.com", "Jane", "Doe");
+
+        assertThatThrownBy(() -> userService.createUser(request))
+                .isInstanceOf(CommonPasswordException.class);
+
+        verifyNoInteractions(rateLimiter, usersRepository, passwordEncoder);
+    }
+
+    @Test
+    void updateUser_refusesACommonNewPassword() {
+        UserEntity user = accountWithKnownPassword();
+        currentPasswordIsCorrect();
+
+        assertThatThrownBy(() -> userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.empty(), Optional.of("qwerty123456"), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1"))))
+                .isInstanceOf(CommonPasswordException.class);
+
+        assertThat(user.getPassword()).isEqualTo("current-hash");
+        verify(usersRepository, never()).save(any());
+        verifyNoInteractions(resetTokens, events);
+    }
+
+    @Test
+    void applyNewPassword_refusesACommonPassword() {
+        UserEntity user = new UserEntity();
+        user.setId("user-1");
+        user.setPassword("old-hash");
+
+        assertThatThrownBy(() -> userService.applyNewPassword(user, "1q2w3e4r5t6y"))
+                .isInstanceOf(CommonPasswordException.class);
+
+        assertThat(user.getPassword()).isEqualTo("old-hash");
+        verifyNoInteractions(usersRepository, events);
+    }
+
     @Test
     void createUser_throwsConflict_whenUsernameAlreadyExists() {
-        CreateUserRequest request = new CreateUserRequest("jane", "Password123", "jane@example.com", "Jane", "Doe");
+        CreateUserRequest request = new CreateUserRequest("jane", "Password1234!", "jane@example.com", "Jane", "Doe");
         when(usersRepository.existsByUsername("jane")).thenReturn(true);
 
         assertThatThrownBy(() -> userService.createUser(request))
@@ -85,9 +130,9 @@ class UserServiceTest {
 
     @Test
     void createUser_savesHashedPasswordAndAssignsUserRole_whenUsernameIsAvailable() {
-        CreateUserRequest request = new CreateUserRequest("jane", "Password123", "jane@example.com", "Jane", "Doe");
+        CreateUserRequest request = new CreateUserRequest("jane", "Password1234!", "jane@example.com", "Jane", "Doe");
         when(usersRepository.existsByUsername("jane")).thenReturn(false);
-        when(passwordEncoder.encode("Password123")).thenReturn("hashed-password");
+        when(passwordEncoder.encode("Password1234!")).thenReturn("hashed-password");
 
         UserEntity savedUser = new UserEntity();
         savedUser.setId("user-1");
@@ -125,7 +170,7 @@ class UserServiceTest {
         // Left unchecked this surfaced two statements later as a NOT NULL violation on
         // user_roles.role_id: a 500 whose message pointed at the join table rather than at the
         // missing row, and which the password-reset advice would then have reported as a 400.
-        CreateUserRequest request = new CreateUserRequest("jane", "Password123", "jane@example.com", "Jane", "Doe");
+        CreateUserRequest request = new CreateUserRequest("jane", "Password1234!", "jane@example.com", "Jane", "Doe");
         when(usersRepository.existsByUsername("jane")).thenReturn(false);
         when(rolesRepository.findByNameEqualsIgnoreCase("USER")).thenReturn(null);
 

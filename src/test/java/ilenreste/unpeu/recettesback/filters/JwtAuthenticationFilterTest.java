@@ -171,7 +171,7 @@ class JwtAuthenticationFilterTest {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<String> request = new HttpEntity<>("""
-                {"username":"","password":"Password123","email":"jane@example.com"}
+                {"username":"","password":"Password1234!","email":"jane@example.com"}
                 """, headers);
 
         ResponseEntity<String> response =

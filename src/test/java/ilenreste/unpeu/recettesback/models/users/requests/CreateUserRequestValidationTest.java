@@ -34,7 +34,7 @@ class CreateUserRequestValidationTest {
     }
 
     private static CreateUserRequest registration(String email, String firstname, String lastname) {
-        return new CreateUserRequest("jane", "Password123", email, firstname, lastname);
+        return new CreateUserRequest("jane", "Password1234!", email, firstname, lastname);
     }
 
     private static <T> java.util.Set<String> violatedPaths(T request) {
@@ -71,5 +71,33 @@ class CreateUserRequestValidationTest {
                 Optional.of(tooLong), Optional.of(tooLong), Optional.empty());
 
         assertThat(violatedPaths(update)).hasSize(2);
+    }
+
+    /*
+     * Security audit SEC-013: 12 to 128 characters, at most 72 bytes in UTF-8, on every route that sets a password.
+     */
+
+    private static java.util.Set<String> passwordViolations(String password) {
+        java.util.Set<String> paths = new java.util.HashSet<>();
+        paths.addAll(violatedPaths(new CreateUserRequest("jane", password, "jane@example.com", null, null)));
+        paths.addAll(violatedPaths(new ResetPasswordRequest("jane@example.com", "token", password)));
+        paths.addAll(violatedPaths(new UpdateUserRequest(Optional.empty(), Optional.of(password), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty())));
+        return paths;
+    }
+
+    @Test
+    void aPasswordOfTwelveCharacters_isTheShortestAccepted() {
+        assertThat(passwordViolations("Abcdefgh123!")).isEmpty();
+        assertThat(passwordViolations("Abcdefgh12!")).containsExactlyInAnyOrder("password", "newPassword");
+    }
+
+    @Test
+    void seventyTwoBytes_isTheLongestAccepted_inBytesNotCharacters() {
+        assertThat(passwordViolations("a".repeat(72))).isEmpty();
+        assertThat(passwordViolations("a".repeat(73))).containsExactlyInAnyOrder("password", "newPassword");
+        // 36 « é » are 72 bytes; 40 of them are 80, which @Size alone let through to BCrypt and a 500.
+        assertThat(passwordViolations("é".repeat(36))).isEmpty();
+        assertThat(passwordViolations("é".repeat(40))).containsExactlyInAnyOrder("password", "newPassword");
     }
 }

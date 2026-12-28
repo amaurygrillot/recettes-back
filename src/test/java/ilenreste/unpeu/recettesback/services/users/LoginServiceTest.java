@@ -49,10 +49,10 @@ class LoginServiceTest {
         when(authenticationManager.authenticate(any())).thenReturn(authenticated);
         when(clientAddress.currentAddress()).thenReturn("203.0.113.7");
 
-        loginService.authenticate("jane", "Password123");
+        loginService.authenticate("jane", "Password1234!");
 
         assertThat(output).contains("Login succeeded for user approved-id from 203.0.113.7")
-                .doesNotContain("Password123");
+                .doesNotContain("Password1234!");
     }
 
     @Test
@@ -72,7 +72,7 @@ class LoginServiceTest {
         Authentication authenticated = mock(Authentication.class);
         when(authenticationManager.authenticate(any())).thenReturn(authenticated);
 
-        assertThat(loginService.authenticate("jane", "Password123")).isSameAs(authenticated);
+        assertThat(loginService.authenticate("jane", "Password1234!")).isSameAs(authenticated);
 
         verify(rateLimiter).requireLoginPermit("jane");
         verify(rateLimiter).recordLoginSuccess("jane");
@@ -90,7 +90,7 @@ class LoginServiceTest {
         when(authenticated.getPrincipal()).thenReturn(new CustomUserDetails(waiting));
         when(authenticationManager.authenticate(any())).thenReturn(authenticated);
 
-        assertThatThrownBy(() -> loginService.authenticate("jane", "Password123"))
+        assertThatThrownBy(() -> loginService.authenticate("jane", "Password1234!"))
                 .isInstanceOf(AccountPendingApprovalException.class);
 
         // The password was right: not a failure towards the limit.
@@ -113,7 +113,7 @@ class LoginServiceTest {
         doThrow(new RateLimitExceededException("Too many attempts.", Duration.ofMinutes(15)))
                 .when(rateLimiter).requireLoginPermit("jane");
 
-        assertThatThrownBy(() -> loginService.authenticate("jane", "Password123"))
+        assertThatThrownBy(() -> loginService.authenticate("jane", "Password1234!"))
                 .isInstanceOf(RateLimitExceededException.class);
 
         verifyNoInteractions(authenticationManager);
