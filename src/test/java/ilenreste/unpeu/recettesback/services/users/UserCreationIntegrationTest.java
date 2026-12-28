@@ -56,7 +56,7 @@ class UserCreationIntegrationTest {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         String body = """
-                {"username":"%s","password":"Password123","email":"%s@example.com","firstname":"Jane","lastname":"Doe"}
+                {"username":"%s","password":"Password1234!","email":"%s@example.com","firstname":"Jane","lastname":"Doe"}
                 """.formatted(username, username);
 
         ResponseEntity<String> response =
@@ -93,6 +93,38 @@ class UserCreationIntegrationTest {
         assertThat(width).isGreaterThanOrEqualTo(254);
     }
 
+    /**
+     * Security audit SEC-013: 40 « é » passed the old character limit, and BCrypt, which refuses more than 72 bytes,
+     * answered a 500. And a password from the list of the most used ones is a typed 400.
+     */
+    @Test
+    void createUser_refusesAPasswordOverSeventyTwoBytes_andACommonOne_with400s() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        String body = """
+                {"username":"%s","password":"%s","email":"%s@example.com"}
+                """;
+
+        ResponseEntity<String> accented = restTemplate.postForEntity("/users/create",
+                new HttpEntity<>(body.formatted(username, "é".repeat(40), username), headers), String.class);
+        ResponseEntity<String> common = restTemplate.postForEntity("/users/create",
+                new HttpEntity<>(body.formatted(username, "qwerty123456", username), headers), String.class);
+
+        assertThat(accented.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(common.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(common.getBody()).contains("urn:recettes:problem:common-password");
+        assertThat(usersRepository.findByUsername(username)).isEmpty();
+    }
+
+    /** Security audit SEC-015: an address that is not one made an account nobody could ever reach. */
+    @Test
+    void createUser_returns400_whenTheEmailIsNotAnAddress() {
+        ResponseEntity<String> response = createWithEmail("not-an-email");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(usersRepository.findByUsername(username)).isEmpty();
+    }
+
     @Test
     void createUser_returns400_whenTheEmailIsOneCharacterOverTheMaximum() {
         ResponseEntity<String> response = createWithEmail(emailOfLength(username, 255));
@@ -105,7 +137,7 @@ class UserCreationIntegrationTest {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         String body = """
-                {"username":"%s","password":"Password123","email":"%s"}
+                {"username":"%s","password":"Password1234!","email":"%s"}
                 """.formatted(username, email);
         return restTemplate.postForEntity("/users/create", new HttpEntity<>(body, headers), String.class);
     }

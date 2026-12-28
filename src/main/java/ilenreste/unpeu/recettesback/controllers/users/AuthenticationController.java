@@ -6,17 +6,12 @@ import ilenreste.unpeu.recettesback.models.auth.ReinitPasswordRequest;
 import ilenreste.unpeu.recettesback.models.users.CustomUserDetails;
 import ilenreste.unpeu.recettesback.services.users.LoginService;
 import ilenreste.unpeu.recettesback.services.users.PasswordResetService;
+import ilenreste.unpeu.recettesback.services.users.TokenIssuer;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.oauth2.jwt.JwtClaimsSet;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.time.Instant;
 
 /**
  * Logging in, and asking for a password reset. The routes, parameters, status
@@ -29,14 +24,14 @@ import java.time.Instant;
 public class AuthenticationController implements AuthenticationApi {
 
     private final LoginService loginService;
-    private final JwtEncoder jwtEncoder;
+    private final TokenIssuer tokenIssuer;
     private final PasswordResetService passwordResetService;
 
     public AuthenticationController(LoginService loginService,
-                                    JwtEncoder jwtEncoder,
+                                    TokenIssuer tokenIssuer,
                                     PasswordResetService passwordResetService) {
         this.loginService = loginService;
-        this.jwtEncoder = jwtEncoder;
+        this.tokenIssuer = tokenIssuer;
         this.passwordResetService = passwordResetService;
     }
 
@@ -53,23 +48,7 @@ public class AuthenticationController implements AuthenticationApi {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
-        Instant now = Instant.now();
-
-        JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer("self")
-                .issuedAt(now)
-                .expiresAt(now.plusSeconds(3600))
-                .subject(userDetails.getUsername())
-                .claim("userId", userDetails.getId())
-                .claim("roles", userDetails.getAuthorities().stream()
-                        .map(GrantedAuthority::getAuthority)
-                        .toList())
-                .build();
-
-        String tokenValue = jwtEncoder
-                .encode(JwtEncoderParameters.from(claims))
-                .getTokenValue();
-        return ResponseEntity.ok(tokenValue);
+        return ResponseEntity.ok(tokenIssuer.issue(userDetails));
     }
 
     /**

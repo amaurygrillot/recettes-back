@@ -33,7 +33,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class AccountDeletionServiceTest {
 
-    private static final DeleteAccountRequest REQUEST = new DeleteAccountRequest("Password123");
+    private static final DeleteAccountRequest REQUEST = new DeleteAccountRequest("Password1234!");
 
     @Mock
     private UsersRepository usersRepository;
@@ -58,7 +58,7 @@ class AccountDeletionServiceTest {
     void deletesTheListsTheRecipesThePicturesThenTheAccount() {
         UserEntity user = account("user-1", "USER");
         when(usersRepository.findById("user-1")).thenReturn(Optional.of(user));
-        when(passwordEncoder.matches("Password123", "hash")).thenReturn(true);
+        when(passwordEncoder.matches("Password1234!", "hash")).thenReturn(true);
 
         service.deleteOwnAccount("user-1", REQUEST);
 
@@ -86,7 +86,7 @@ class AccountDeletionServiceTest {
     void refusesAWrongPassword_withoutDeletingAnything() {
         UserEntity user = account("user-1", "ADMIN");
         when(usersRepository.findById("user-1")).thenReturn(Optional.of(user));
-        when(passwordEncoder.matches("Password123", "hash")).thenReturn(false);
+        when(passwordEncoder.matches("Password1234!", "hash")).thenReturn(false);
 
         assertThatThrownBy(() -> service.deleteOwnAccount("user-1", REQUEST))
                 .isInstanceOf(ForbiddenOperationException.class);
@@ -101,7 +101,7 @@ class AccountDeletionServiceTest {
     void refusesTheLastAdministrator() {
         UserEntity user = account("admin-1", "USER", "ADMIN");
         when(usersRepository.findById("admin-1")).thenReturn(Optional.of(user));
-        when(passwordEncoder.matches("Password123", "hash")).thenReturn(true);
+        when(passwordEncoder.matches("Password1234!", "hash")).thenReturn(true);
         when(usersRepository.countByRoles_NameIgnoreCase("ADMIN")).thenReturn(1L);
 
         assertThatThrownBy(() -> service.deleteOwnAccount("admin-1", REQUEST))
@@ -115,7 +115,7 @@ class AccountDeletionServiceTest {
     void letsAnAdministratorGo_whenAnotherRemains() {
         UserEntity user = account("admin-1", "USER", "ADMIN");
         when(usersRepository.findById("admin-1")).thenReturn(Optional.of(user));
-        when(passwordEncoder.matches("Password123", "hash")).thenReturn(true);
+        when(passwordEncoder.matches("Password1234!", "hash")).thenReturn(true);
         when(usersRepository.countByRoles_NameIgnoreCase("ADMIN")).thenReturn(2L);
 
         service.deleteOwnAccount("admin-1", REQUEST);

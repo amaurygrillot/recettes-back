@@ -1,5 +1,7 @@
 package ilenreste.unpeu.recettesback.services.users;
 
+import java.util.Set;
+
 public interface MailService {
 
     /**
@@ -16,4 +18,13 @@ public interface MailService {
      * @param resetToken the raw (unhashed) one-time reset token
      */
     void sendPasswordResetEmail(String toEmail, String resetToken);
+
+    /**
+     * Tells the holder of an account that some of its credentials changed, with what to do if it was not them
+     * (security audit SEC-030). Best-effort as well: the change has already been committed when this is called.
+     *
+     * @param toEmail the address the account had before the change
+     * @param changes what changed, never empty
+     */
+    void sendAccountChangeNotice(String toEmail, Set<AccountChange> changes);
 }

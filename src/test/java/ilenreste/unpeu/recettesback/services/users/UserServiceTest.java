@@ -5,6 +5,7 @@ import java.time.Duration;
 import ilenreste.unpeu.recettesback.entities.users.RoleEntity;
 import ilenreste.unpeu.recettesback.entities.users.UserEntity;
 import ilenreste.unpeu.recettesback.entities.users.UserRolesEntity;
+import ilenreste.unpeu.recettesback.exceptions.CommonPasswordException;
 import ilenreste.unpeu.recettesback.exceptions.ForbiddenOperationException;
 import ilenreste.unpeu.recettesback.exceptions.ResourceConflictException;
 import ilenreste.unpeu.recettesback.mappers.users.UserMapper;
@@ -21,8 +22,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,18 +45,25 @@ class UserServiceTest {
     private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
     @Mock
     private AuthenticationRateLimiter rateLimiter;
+    @Mock
+    private PasswordResetTokenService resetTokens;
+    @Mock
+    private ClientAddressResolver clientAddress;
+    @Mock
+    private ApplicationEventPublisher events;
 
     private UserService userService;
 
     @BeforeEach
     void setUp() {
         userService = new UserService(usersRepository, rolesRepository, userRolesRepository,
-                passwordEncoder, new UserMapper(), rateLimiter);
+                passwordEncoder, new UserMapper(), rateLimiter, resetTokens, clientAddress, events,
+                new CommonPasswords());
     }
 
     @Test
     void createUser_looksNothingUp_whenRateLimited() {
-        CreateUserRequest request = new CreateUserRequest("jane", "Password123", "jane@example.com", "Jane", "Doe");
+        CreateUserRequest request = new CreateUserRequest("jane", "Password1234!", "jane@example.com", "Jane", "Doe");
         doThrow(new RateLimitExceededException("Too many attempts.",
                 Duration.ofHours(1))).when(rateLimiter).requireRegistrationPermit();
 
@@ -63,9 +73,52 @@ class UserServiceTest {
         verifyNoInteractions(usersRepository, rolesRepository, userRolesRepository, passwordEncoder);
     }
 
+    /*
+     * Security audit SEC-013: a password on the list of the most used ones is refused wherever a password is set,
+     * whatever its case, before anything is looked up or written.
+     */
+
+    @Test
+    void createUser_refusesACommonPassword_beforeCountingTheAttempt() {
+        CreateUserRequest request = new CreateUserRequest("jane", "Qwerty123456", "jane@example.com", "Jane", "Doe");
+
+        assertThatThrownBy(() -> userService.createUser(request))
+                .isInstanceOf(CommonPasswordException.class);
+
+        verifyNoInteractions(rateLimiter, usersRepository, passwordEncoder);
+    }
+
+    @Test
+    void updateUser_refusesACommonNewPassword() {
+        UserEntity user = accountWithKnownPassword();
+        currentPasswordIsCorrect();
+
+        assertThatThrownBy(() -> userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.empty(), Optional.of("qwerty123456"), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1"))))
+                .isInstanceOf(CommonPasswordException.class);
+
+        assertThat(user.getPassword()).isEqualTo("current-hash");
+        verify(usersRepository, never()).save(any());
+        verifyNoInteractions(resetTokens, events);
+    }
+
+    @Test
+    void applyNewPassword_refusesACommonPassword() {
+        UserEntity user = new UserEntity();
+        user.setId("user-1");
+        user.setPassword("old-hash");
+
+        assertThatThrownBy(() -> userService.applyNewPassword(user, "1q2w3e4r5t6y"))
+                .isInstanceOf(CommonPasswordException.class);
+
+        assertThat(user.getPassword()).isEqualTo("old-hash");
+        verifyNoInteractions(usersRepository, events);
+    }
+
     @Test
     void createUser_throwsConflict_whenUsernameAlreadyExists() {
-        CreateUserRequest request = new CreateUserRequest("jane", "Password123", "jane@example.com", "Jane", "Doe");
+        CreateUserRequest request = new CreateUserRequest("jane", "Password1234!", "jane@example.com", "Jane", "Doe");
         when(usersRepository.existsByUsername("jane")).thenReturn(true);
 
         assertThatThrownBy(() -> userService.createUser(request))
@@ -77,9 +130,9 @@ class UserServiceTest {
 
     @Test
     void createUser_savesHashedPasswordAndAssignsUserRole_whenUsernameIsAvailable() {
-        CreateUserRequest request = new CreateUserRequest("jane", "Password123", "jane@example.com", "Jane", "Doe");
+        CreateUserRequest request = new CreateUserRequest("jane", "Password1234!", "jane@example.com", "Jane", "Doe");
         when(usersRepository.existsByUsername("jane")).thenReturn(false);
-        when(passwordEncoder.encode("Password123")).thenReturn("hashed-password");
+        when(passwordEncoder.encode("Password1234!")).thenReturn("hashed-password");
 
         UserEntity savedUser = new UserEntity();
         savedUser.setId("user-1");
@@ -117,7 +170,7 @@ class UserServiceTest {
         // Left unchecked this surfaced two statements later as a NOT NULL violation on
         // user_roles.role_id: a 500 whose message pointed at the join table rather than at the
         // missing row, and which the password-reset advice would then have reported as a 400.
-        CreateUserRequest request = new CreateUserRequest("jane", "Password123", "jane@example.com", "Jane", "Doe");
+        CreateUserRequest request = new CreateUserRequest("jane", "Password1234!", "jane@example.com", "Jane", "Doe");
         when(usersRepository.existsByUsername("jane")).thenReturn(false);
         when(rolesRepository.findByNameEqualsIgnoreCase("USER")).thenReturn(null);
 
@@ -174,20 +227,21 @@ class UserServiceTest {
 
     @Test
     void updateUser_appliesANonCredentialFieldWithoutAskingForTheCurrentPassword() {
-        // Renaming yourself is not a credential change: demanding a password to fix a typo would
+        // Fixing your first name is not a credential change: demanding a password to fix a typo would
         // train people to type it into whatever asks.
         UserEntity user = new UserEntity();
         user.setId("user-1");
         when(usersRepository.findById("user-1")).thenReturn(Optional.of(user));
         returnsWhatItIsGiven();
         UpdateUserRequest request = new UpdateUserRequest(
-                Optional.of("newname"), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of("Newname"), Optional.empty(), Optional.empty());
 
         userService.updateUser("user-1", request);
 
-        assertThat(user.getUsername()).isEqualTo("newname");
+        assertThat(user.getFirstname()).isEqualTo("Newname");
         verify(usersRepository).save(user);
+        verifyNoInteractions(resetTokens);
     }
 
     @Test
@@ -213,6 +267,184 @@ class UserServiceTest {
         assertThat(user.getLastname()).isEqualTo("Lastname");
         assertThat(user.getPassword()).isEqualTo("new-hash");
         verify(usersRepository).save(user);
+    }
+
+    /*
+     * Security audit SEC-011: a reset link mailed before a credential change must not open the account after it.
+     * Each change alone revokes, since either one is what an owner does after noticing someone else got in.
+     */
+
+    @Test
+    void updateUser_revokesOutstandingResetTokens_whenThePasswordChanges() {
+        UserEntity user = accountWithKnownPassword();
+        currentPasswordIsCorrect();
+        when(passwordEncoder.encode("NewPassword123")).thenReturn("new-hash");
+        returnsWhatItIsGiven();
+
+        userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.empty(), Optional.of("NewPassword123"), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1")));
+
+        verify(resetTokens).revokeAll(user);
+    }
+
+    @Test
+    void updateUser_revokesOutstandingResetTokens_whenTheEmailChanges() {
+        UserEntity user = accountWithKnownPassword();
+        currentPasswordIsCorrect();
+        returnsWhatItIsGiven();
+
+        userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.empty(), Optional.empty(), Optional.of("new@example.com"),
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1")));
+
+        verify(resetTokens).revokeAll(user);
+    }
+
+    /*
+     * Security audit SEC-030: each committed credential change is announced to the address the account had before.
+     */
+
+    @Test
+    void updateUser_announcesAnEmailChange_toTheOldAddress() {
+        UserEntity user = accountWithKnownPassword();
+        currentPasswordIsCorrect();
+        returnsWhatItIsGiven();
+
+        userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.empty(), Optional.empty(), Optional.of("new@example.com"),
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1")));
+
+        verify(events).publishEvent(new AccountChangedEvent("user-1", "old@example.com", Set.of(AccountChange.EMAIL)));
+        assertThat(user.getEmail()).isEqualTo("new@example.com");
+    }
+
+    @Test
+    void updateUser_announcesEveryCredentialThatChanged_inOneNotice() {
+        accountWithKnownPassword();
+        currentPasswordIsCorrect();
+        when(passwordEncoder.encode("NewPassword123")).thenReturn("new-hash");
+        returnsWhatItIsGiven();
+
+        userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.of("new-username"), Optional.of("NewPassword123"), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1")));
+
+        verify(events).publishEvent(new AccountChangedEvent("user-1", "old@example.com",
+                Set.of(AccountChange.PASSWORD, AccountChange.USERNAME)));
+    }
+
+    @Test
+    void updateUser_announcesNothing_whenTheEmailSentIsTheCurrentOne() {
+        accountWithKnownPassword();
+        currentPasswordIsCorrect();
+        returnsWhatItIsGiven();
+
+        userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.empty(), Optional.empty(), Optional.of("old@example.com"),
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1")));
+
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void updateUser_announcesNothing_forANameChange() {
+        UserEntity user = new UserEntity();
+        user.setId("user-1");
+        when(usersRepository.findById("user-1")).thenReturn(Optional.of(user));
+        returnsWhatItIsGiven();
+
+        userService.updateUser("user-1", new UpdateUserRequest(Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of("Janet"), Optional.empty(), Optional.empty()));
+
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void applyNewPassword_announcesTheReset() {
+        UserEntity user = new UserEntity();
+        user.setId("user-1");
+        user.setEmail("jane@example.com");
+        returnsWhatItIsGiven();
+
+        userService.applyNewPassword(user, "NewPassword123");
+
+        verify(events).publishEvent(new AccountChangedEvent("user-1", "jane@example.com",
+                Set.of(AccountChange.PASSWORD_RESET)));
+    }
+
+    /*
+     * Security audit SEC-010: a password change, a reset and « log out everywhere » end every session; nothing else
+     * does.
+     */
+
+    @Test
+    void aPasswordChange_endsEverySession() {
+        UserEntity user = accountWithKnownPassword();
+        currentPasswordIsCorrect();
+        returnsWhatItIsGiven();
+
+        userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.empty(), Optional.of("NewPassword123"), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1")));
+
+        assertThat(user.getTokenVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void anEmailOrUsernameChange_keepsTheSessions() {
+        UserEntity user = accountWithKnownPassword();
+        currentPasswordIsCorrect();
+        returnsWhatItIsGiven();
+
+        userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.of("new-username"), Optional.empty(), Optional.of("new@example.com"),
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1")));
+
+        assertThat(user.getTokenVersion()).isZero();
+    }
+
+    @Test
+    void aReset_endsEverySession() {
+        UserEntity user = new UserEntity();
+        user.setId("user-1");
+        returnsWhatItIsGiven();
+
+        userService.applyNewPassword(user, "NewPassword123");
+
+        assertThat(user.getTokenVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void logoutEverywhere_endsEverySession_each_time() {
+        UserEntity user = accountWithKnownPassword();
+        returnsWhatItIsGiven();
+
+        userService.logoutEverywhere("user-1");
+        userService.logoutEverywhere("user-1");
+
+        assertThat(user.getTokenVersion()).isEqualTo(2);
+        verifyNoInteractions(events, resetTokens);
+    }
+
+    @Test
+    void logoutEverywhere_throwsNotFound_forAnAccountThatIsGone() {
+        when(usersRepository.findById("gone")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.logoutEverywhere("gone"))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void updateUser_revokesNothing_whenTheCredentialChangeIsRefused() {
+        accountWithKnownPassword();
+
+        assertThatThrownBy(() -> userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.empty(), Optional.of("NewPassword123"), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.of("WrongPassword1"))))
+                .isInstanceOf(ForbiddenOperationException.class);
+
+        verifyNoInteractions(resetTokens, events);
     }
 
     @Test
@@ -244,6 +476,52 @@ class UserServiceTest {
      * outlives the token that authorised it and an email change takes the account's only route
      * back, so together one leaked token became an account the owner could not recover.
      */
+
+    /*
+     * Security audit SEC-014: the username is what logs in, so a rename by a stolen token locks the owner out.
+     */
+
+    @Test
+    void updateUser_refusesARenameWithNoCurrentPassword() {
+        UserEntity user = accountWithKnownPassword();
+
+        assertThatThrownBy(() -> userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.of("new-username"), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty())))
+                .isInstanceOf(ForbiddenOperationException.class)
+                .hasMessageContaining("current password");
+
+        assertThat(user.getUsername()).isEqualTo("old-username");
+        verify(usersRepository, never()).save(any());
+    }
+
+    @Test
+    void updateUser_refusesARenameWithTheWrongCurrentPassword() {
+        UserEntity user = accountWithKnownPassword();
+
+        assertThatThrownBy(() -> userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.of("new-username"), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.of("WrongPassword1"))))
+                .isInstanceOf(ForbiddenOperationException.class);
+
+        assertThat(user.getUsername()).isEqualTo("old-username");
+    }
+
+    @Test
+    void updateUser_renames_withTheCurrentPassword() {
+        UserEntity user = accountWithKnownPassword();
+        currentPasswordIsCorrect();
+        returnsWhatItIsGiven();
+
+        userService.updateUser("user-1", new UpdateUserRequest(
+                Optional.of("new-username"), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1")));
+
+        assertThat(user.getUsername()).isEqualTo("new-username");
+        // A rename is not a password or e-mail change: the reset link, which mails the address, stays valid.
+        verifyNoInteractions(resetTokens);
+        verify(events).publishEvent(new AccountChangedEvent("user-1", "old@example.com", Set.of(AccountChange.USERNAME)));
+    }
 
     @Test
     void updateUser_refusesAPasswordChangeWithNoCurrentPassword() {
@@ -314,15 +592,13 @@ class UserServiceTest {
 
     @Test
     void updateUser_refusesAUsernameAlreadyTakenByAnotherAccount() {
-        UserEntity user = new UserEntity();
-        user.setId("user-1");
-        user.setUsername("mine");
-        when(usersRepository.findById("user-1")).thenReturn(Optional.of(user));
+        accountWithKnownPassword();
+        currentPasswordIsCorrect();
         when(usersRepository.existsByUsername("taken")).thenReturn(true);
 
         UpdateUserRequest request = new UpdateUserRequest(
                 Optional.of("taken"), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.of("CurrentPassword1"));
 
         // A 409 naming the field, not a DataIntegrityViolationException at commit time - which
         // would have surfaced after "Updated user {id}" was already logged as a success.

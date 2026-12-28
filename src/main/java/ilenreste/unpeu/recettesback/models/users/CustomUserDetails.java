@@ -18,6 +18,8 @@ public class CustomUserDetails implements UserDetails {
     private final boolean enabled;
     @Getter
     private final boolean approved;
+    @Getter
+    private final int tokenVersion;
     private final Collection<? extends GrantedAuthority> authorities;
 
     public CustomUserDetails(UserEntity user) {
@@ -26,6 +28,7 @@ public class CustomUserDetails implements UserDetails {
         this.password = user.getPassword();
         this.enabled = user.isEnabled();
         this.approved = user.getApprovedAt() != null;
+        this.tokenVersion = user.getTokenVersion();
         this.authorities = user.getRoles().stream()
                 .map(role -> new SimpleGrantedAuthority(role.getName()))
                 .toList();

@@ -1,5 +1,8 @@
 package ilenreste.unpeu.recettesback.controllers.users;
 
+import java.time.Clock;
+import ilenreste.unpeu.recettesback.services.users.TokenIssuer;
+import ilenreste.unpeu.recettesback.properties.JwtProperties;
 import ilenreste.unpeu.recettesback.exceptions.handlers.ApiExceptionHandler;
 import ilenreste.unpeu.recettesback.models.users.CustomUserDetails;
 import ilenreste.unpeu.recettesback.services.users.PasswordResetService;
@@ -38,7 +41,9 @@ class AuthenticationControllerTest {
         loginService = mock(LoginService.class);
         jwtEncoder = mock(JwtEncoder.class);
         AuthenticationController controller = new AuthenticationController(
-                loginService, jwtEncoder, passwordResetService
+                loginService,
+                new TokenIssuer(jwtEncoder, new JwtProperties(null, "https://recettes.test"), Clock.systemUTC()),
+                passwordResetService
         );
         // The controller no longer maps exceptions itself; the global advice does.
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
@@ -71,7 +76,7 @@ class AuthenticationControllerTest {
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"jane","password":"Password123"}
+                                {"username":"jane","password":"Password1234!"}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(content().string("signed-jwt-token"));
@@ -85,7 +90,7 @@ class AuthenticationControllerTest {
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"jane","password":"Password123"}
+                                {"username":"jane","password":"Password1234!"}
                                 """))
                 .andExpect(status().isUnauthorized());
 
@@ -100,7 +105,7 @@ class AuthenticationControllerTest {
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"jane","password":"Password123"}
+                                {"username":"jane","password":"Password1234!"}
                                 """))
                 .andExpect(status().isUnauthorized());
 
@@ -115,7 +120,7 @@ class AuthenticationControllerTest {
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"jane","password":"Password123"}
+                                {"username":"jane","password":"Password1234!"}
                                 """))
                 .andExpect(status().isInternalServerError());
 

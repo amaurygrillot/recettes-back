@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @AutoConfigureTestRestTemplate
 class AccountApprovalIntegrationTest {
 
-    private static final String PASSWORD = "Password123";
+    private static final String PASSWORD = "Password1234!";
     private static final String REGISTRATIONS = "/admin/registrations";
 
     @Autowired

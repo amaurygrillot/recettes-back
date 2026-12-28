@@ -1,5 +1,6 @@
 package ilenreste.unpeu.recettesback.exceptions.handlers;
 
+import ilenreste.unpeu.recettesback.exceptions.CommonPasswordException;
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeListEntity;
 import ilenreste.unpeu.recettesback.exceptions.AccountPendingApprovalException;
 import ilenreste.unpeu.recettesback.exceptions.ForbiddenOperationException;
@@ -16,6 +17,7 @@ import ilenreste.unpeu.recettesback.exceptions.ServiceOverloadedException;
 import ilenreste.unpeu.recettesback.exceptions.StorageQuotaExceededException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.log4j.Log4j2;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -148,6 +150,21 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
+     * A query string Tomcat cannot parse, such as a parameter with no name ({@code ?&=}): Tomcat 11 throws on the
+     * first read of the parameters instead of skipping the chunk, which reached {@link #handleUnexpected} as a 500
+     * with a stack trace (security audit SEC-015, found by ZAP). It is the request that is malformed, so 400, with
+     * a fixed detail: the exception's message quotes the client's bytes, which have no business in the answer or,
+     * unescaped, in the log.
+     */
+    @ExceptionHandler(InvalidParameterException.class)
+    ResponseEntity<ProblemDetail> handleInvalidParameters(InvalidParameterException exception,
+                                                          HttpServletRequest request) {
+        log.info("Rejecting {} {}: the query string or form body could not be parsed", request.getMethod(),
+                request.getRequestURI());
+        return problem(HttpStatus.BAD_REQUEST, "The query string could not be parsed.");
+    }
+
+    /**
      * Momentary capacity, not failure — so 503 with {@code Retry-After}, never a
      * 500. Nothing is wrong with the request and repeating it shortly will work.
      */
@@ -190,6 +207,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<ProblemDetail> handleStorageQuota(StorageQuotaExceededException exception) {
         log.info("Storage quota refused an upload: {}", exception.getMessage());
         return problem(StorageQuotaExceededException.TYPE, StorageQuotaExceededException.TITLE, exception.getMessage());
+    }
+
+    /** A new password on the list of common ones: a 400 with a {@code type} of its own (docs/password-policy.md). */
+    @ExceptionHandler(CommonPasswordException.class)
+    ResponseEntity<ProblemDetail> handleCommonPassword(CommonPasswordException exception) {
+        return problem(HttpStatus.BAD_REQUEST, CommonPasswordException.TYPE, CommonPasswordException.TITLE,
+                exception.getMessage());
     }
 
     /** The right password for an account that waits for approval: a 403 with a {@code type} of its own. */

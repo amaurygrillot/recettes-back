@@ -92,9 +92,25 @@ public final class HttpTestSupport {
     /**
      * An address of exactly {@code length} characters, starting with {@code localPrefix}, for the
      * boundary cases of the email length limit (254 accepted, 255 refused).
+     * <p>
+     * A well-formed one, so that only its length is under test: {@code @Email} refuses a local part over 64
+     * characters and a domain label over 63, so the length goes into a domain of labels of 63 at most.
      */
     public static String emailOfLength(String localPrefix, int length) {
-        String domain = "@example.com";
-        return localPrefix + "x".repeat(length - domain.length() - localPrefix.length()) + domain;
+        StringBuilder domain = new StringBuilder();
+        int remaining = length - localPrefix.length() - "@".length() - ".com".length();
+        while (remaining > 0) {
+            int label = Math.min(63, remaining);
+            if (remaining - label == 1) {
+                label--; // a dot alone cannot end the domain: leave room for one more label after it
+            }
+            domain.append("x".repeat(label));
+            remaining -= label;
+            if (remaining > 0) {
+                domain.append('.');
+                remaining--;
+            }
+        }
+        return localPrefix + "@" + domain + ".com";
     }
 }
