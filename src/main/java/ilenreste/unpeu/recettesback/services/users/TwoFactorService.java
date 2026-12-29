@@ -44,7 +44,7 @@ public class TwoFactorService {
         Optional<TwoFactorEntity> active = repository.findById(userId);
         return new TwoFactorStatusResponse(active.isPresent(),
                 active.map(TwoFactorEntity::getActivatedAt).orElse(null),
-                recoveryCodes.countOf(userId), TwoFactorPolicy.isAdmin(requireUser(userId)));
+                recoveryCodes.countOf(userId), AccountRoles.isAdmin(requireUser(userId)));
     }
 
     /**
@@ -68,7 +68,7 @@ public class TwoFactorService {
     @Transactional
     public void disable(String userId, String code) {
         UserEntity user = requireUser(userId);
-        if (TwoFactorPolicy.isAdmin(user)) {
+        if (AccountRoles.isAdmin(user)) {
             log.info("Refusing to turn off the second factor of administrator {}", userId);
             throw new TwoFactorException(TwoFactorProblem.MANDATORY);
         }

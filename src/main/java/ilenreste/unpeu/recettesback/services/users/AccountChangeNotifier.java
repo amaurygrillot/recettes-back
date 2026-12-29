@@ -28,4 +28,10 @@ public class AccountChangeNotifier {
         log.info("Sending an account change notice to user {} ({})", event.userId(), event.changes());
         mailService.sendAccountChangeNotice(event.notifiedEmail(), event.changes());
     }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void welcomeAdministrator(AdminNamedEvent event) {
+        log.info("Telling user {} that they are an administrator", event.userId());
+        mailService.sendAdminNamedNotice(event.email());
+    }
 }

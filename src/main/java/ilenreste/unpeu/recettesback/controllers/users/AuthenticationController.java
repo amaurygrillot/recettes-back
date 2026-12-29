@@ -58,6 +58,12 @@ public class AuthenticationController implements AuthenticationApi {
         return ResponseEntity.ok(signInService.withCode(request.twoFactorToken(), request.code()));
     }
 
+    /** The same second step, for an MCP client. See docs/mcp-server.md. */
+    @Override
+    public ResponseEntity<String> loginForMcp(LoginCodeRequest request) {
+        return ResponseEntity.ok(signInService.forMcp(request.twoFactorToken(), request.code()));
+    }
+
     /**
      * Kicks off the "forgot password" flow: if the email belongs to an
      * account, an email with a reset link/token is sent. Always responds the

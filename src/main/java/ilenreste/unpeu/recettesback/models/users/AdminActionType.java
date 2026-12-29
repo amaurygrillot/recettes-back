@@ -11,6 +11,9 @@ public enum AdminActionType {
     REGISTRATION_APPROVED(AdminActionTargetType.MEMBER),
     REGISTRATION_REJECTED(AdminActionTargetType.MEMBER),
 
+    ADMIN_NAMED(AdminActionTargetType.MEMBER),
+    ADMIN_REMOVED(AdminActionTargetType.MEMBER),
+
     /** A wrong code, by somebody who had the administrator's password, or their open session. */
     LOGIN_CODE_REFUSED(AdminActionTargetType.MEMBER),
     ADMIN_SPACE_CODE_REFUSED(AdminActionTargetType.MEMBER),

@@ -70,6 +70,12 @@ class OpenApiSecurityConformanceTest {
     /** Takes no body, so cannot be made harmless: it revokes every token of the caller (docs/token-revocation.md). */
     private static final String ENDS_THE_CALLERS_SESSIONS = "/users/logout-everywhere";
 
+    /**
+     * What a dangerous action answers an administrator without a second factor (docs/two-factor.md). A 403, but from the
+     * service: security had let the caller through, which is all this test asks.
+     */
+    private static final String REFUSED_BY_THE_SERVICE = "urn:recettes:problem:two-factor-setup-required";
+
     /** Who each kind of caller is: the roles its token carries (empty for anonymous). */
     private static final Map<String, Set<String>> ROLES = Map.of(
             ANONYMOUS, Set.of(),
@@ -124,7 +130,10 @@ class OpenApiSecurityConformanceTest {
     @ParameterizedTest(name = "{0} as {1}")
     @MethodSource("everyOperationForEveryCaller")
     void securityGivesEachCallerTheAnswerTheContractPromises(OpenApiContract.Operation operation, String caller) {
-        int status = send(operation, authorizations.get(caller)).getStatusCode().value();
+        ResponseEntity<String> response = send(operation, authorizations.get(caller));
+        int status = response.getStatusCode().value();
+        boolean refusedByTheService = response.getBody() != null
+                && response.getBody().contains(REFUSED_BY_THE_SERVICE);
         if (operation.path().equals(ENDS_THE_CALLERS_SESSIONS) && accounts.containsKey(caller)) {
             authorizations.put(caller, accounts.get(caller).bearerToken(restTemplate));
         }
@@ -142,7 +151,9 @@ class OpenApiSecurityConformanceTest {
         } else if (operation.requiredRole() == null || ROLES.get(caller).contains(operation.requiredRole())) {
             assertThat(status).as("%s needs %s, which a %s caller has", operation,
                     operation.requiredRole() == null ? "any login" : "the " + operation.requiredRole() + " role",
-                    caller).isNotIn(401, 403).isLessThan(500);
+                    caller).satisfiesAnyOf(
+                            answer -> assertThat(answer).isNotIn(401, 403).isLessThan(500),
+                            answer -> assertThat(refusedByTheService).isTrue());
         } else {
             assertThat(status).as("%s needs the %s role, which a %s caller lacks", operation,
                     operation.requiredRole(), caller).isEqualTo(403);

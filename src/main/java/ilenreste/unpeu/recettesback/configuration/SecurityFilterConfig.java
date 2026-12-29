@@ -2,7 +2,9 @@ package ilenreste.unpeu.recettesback.configuration;
 
 import ilenreste.unpeu.recettesback.exceptions.handlers.ProblemDetailErrorResponder;
 import ilenreste.unpeu.recettesback.filters.JwtAuthenticationFilter;
+import ilenreste.unpeu.recettesback.services.users.AccountRoles;
 import ilenreste.unpeu.recettesback.services.users.AdminSpace;
+import ilenreste.unpeu.recettesback.services.users.EffectiveRoles;
 import ilenreste.unpeu.recettesback.services.users.TokenIssuer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -34,7 +36,7 @@ public class SecurityFilterConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder,
                                             ProblemDetailErrorResponder errorResponder,
                                             CorsConfigurationSource corsConfigurationSource,
-                                            AdminSpace adminSpace) throws Exception {
+                                            AdminSpace adminSpace, EffectiveRoles effectiveRoles) throws Exception {
         AuthorizationManager<RequestAuthorizationContext> administrator = administratorIn(adminSpace);
         http
                 // Registers CorsFilter ahead of every authentication filter: a preflight carries no
@@ -110,7 +112,8 @@ public class SecurityFilterConfig {
 
                         // The MCP server is an administrator's tool, read tools included: one rule covers every
                         // tool because they all share this URL. See docs/mcp-server.md.
-                        .requestMatchers("/mcp", "/mcp/**").hasRole("ADMIN")
+                        .requestMatchers("/mcp", "/mcp/**")
+                        .hasAllRoles(AccountRoles.ADMIN, AccountRoles.EXPLOITATION, TokenIssuer.MCP_ROLE)
 
                         // Reopens the administration, so it cannot ask for it to be open.
                         .requestMatchers(HttpMethod.POST, "/admin/session").hasRole("ADMIN")
@@ -126,7 +129,7 @@ public class SecurityFilterConfig {
                 // and has to write one. Passing the same instance is what makes a rejected token
                 // answer in the same problem+json shape as every other 401.
                 .addFilterBefore(
-                        new JwtAuthenticationFilter(jwtDecoder, errorResponder),
+                        new JwtAuthenticationFilter(jwtDecoder, effectiveRoles, errorResponder),
                         UsernamePasswordAuthenticationFilter.class
                 );
 

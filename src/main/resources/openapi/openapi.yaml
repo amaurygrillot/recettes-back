@@ -64,6 +64,8 @@ tags:
     description: The second factor of the caller's own account. See docs/two-factor.md.
   - name: Admin session
     description: Opening the administration again after it closed. See docs/two-factor.md.
+  - name: Admins
+    description: Who administers the site. See docs/admin-role.md.
   - name: Admin actions
     description: The journal of what administrators do, read-only and admin-only. See docs/admin-actions.md.
   - name: Recipes
@@ -179,6 +181,58 @@ paths:
             The code is wrong or was already used (`type` `urn:recettes:problem:two-factor-code-invalid`), or
             more than 15 minutes have passed since the password
             (`urn:recettes:problem:two-factor-login-expired`): start again from `POST /auth/login`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '429':
+          description: >-
+            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /auth/login/mcp:
+    post:
+      tags: [Authentication]
+      operationId: loginForMcp
+      summary: Finish a login for an MCP client
+      description: >-
+        Instead of `POST /auth/login/code`, with the same body: answers a token valid 12 hours that opens `/mcp`
+        and nothing else. Only for the owner of the site, whose account holds both the `ADMIN` and the
+        `EXPLOITATION` roles. See docs/mcp-server.md.
+      security: []
+      requestBody:
+        required: true
+        x-codegen-request-body-name: request
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginCodeRequest'
+      responses:
+        '200':
+          description: The signed token.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: >-
+            As for `POST /auth/login/code`: `urn:recettes:problem:two-factor-code-invalid` or
+            `urn:recettes:problem:two-factor-login-expired`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '403':
+          description: >-
+            The account is not the owner's.
           content:
             application/problem+json:
               schema:
@@ -688,6 +742,131 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
 
+  # -------------------------------------------------------------------------------------------------------- admins
+  /admin/admins:
+    get:
+      tags: [Admins]
+      operationId: listAdmins
+      summary: List the administrators
+      description: Every administrator, by username. Requires the `ADMIN` role.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      responses:
+        '200':
+          description: The administrators, the caller included.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/members/{id}/admin-role:
+    put:
+      tags: [Admins]
+      operationId: nameAdmin
+      summary: Make a member an administrator
+      description: >-
+        From their next login on; an e-mail tells them. Always needs a fresh code in `X-Two-Factor-Code`, so a
+        caller without a second factor sets one up first. Requires the `ADMIN` role.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/TwoFactorCode'
+      responses:
+        '204':
+          description: Done.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >-
+            The caller is not an administrator; or the administration is closed (`type`
+            `urn:recettes:problem:admin-session-closed`); or the code is missing
+            (`urn:recettes:problem:two-factor-code-required`) or wrong
+            (`urn:recettes:problem:two-factor-code-invalid`); or the caller has no second factor yet
+            (`urn:recettes:problem:two-factor-setup-required`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            They are an administrator already (`type` `urn:recettes:problem:already-admin`), or the account is
+            disabled or not approved yet (`urn:recettes:problem:account-not-active`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '429':
+          description: >-
+            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+    delete:
+      tags: [Admins]
+      operationId: removeAdmin
+      summary: Remove an administrator's rights
+      description: >-
+        At once, whatever they are doing. Their account, recipes, lists and second factor stay. Always needs a
+        fresh code in `X-Two-Factor-Code`. Requires the `ADMIN` role. Someone who is not an administrator is a
+        404.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/TwoFactorCode'
+      responses:
+        '204':
+          description: Done.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >-
+            The caller is not an administrator; or the administration is closed (`type`
+            `urn:recettes:problem:admin-session-closed`); or the code is missing
+            (`urn:recettes:problem:two-factor-code-required`) or wrong
+            (`urn:recettes:problem:two-factor-code-invalid`); or the caller has no second factor yet
+            (`urn:recettes:problem:two-factor-setup-required`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            They are the caller's own rights (`type` `urn:recettes:problem:own-admin-rights`), or the account is
+            protected (`urn:recettes:problem:protected-account`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '429':
+          description: >-
+            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
   # ------------------------------------------------------------------------------------------------ admin actions
   /admin/actions:
     get:
@@ -727,7 +906,7 @@ paths:
           schema:
             type: string
             enum:
-              [REGISTRATION_APPROVED, REGISTRATION_REJECTED, LOGIN_CODE_REFUSED, ADMIN_SPACE_CODE_REFUSED, RECIPE_UPDATED, RECIPE_DELETED,
+              [REGISTRATION_APPROVED, REGISTRATION_REJECTED, ADMIN_NAMED, ADMIN_REMOVED, LOGIN_CODE_REFUSED, ADMIN_SPACE_CODE_REFUSED, RECIPE_UPDATED, RECIPE_DELETED,
                CATEGORY_CREATED, CATEGORY_UPDATED, CATEGORY_DELETED, TAG_CREATED, TAG_UPDATED, TAG_DELETED,
                UNIT_CREATED, UNIT_UPDATED, UNIT_DELETED, INGREDIENT_UPDATED, INGREDIENT_DELETED]
         - $ref: '#/components/parameters/Page'
@@ -2349,8 +2528,8 @@ components:
       name: X-Two-Factor-Code
       in: header
       description: >-
-        A fresh code of the authenticator application. Needed only by an administrator who has a second factor and acts
-        on what is somebody else's.
+        A fresh code of the authenticator application. For a recipe, needed only by an administrator who has a second
+        factor and acts on somebody else's. For an administrator's rights, always.
       schema:
         type: string
         maxLength: 32
@@ -2492,6 +2671,32 @@ components:
           maxLength: 254
 
     # ------------------------------------------------------------------------------------------------- two factor
+    AdminResponse:
+      type: object
+      required: [id, username, twoFactorActive, grantedAt, grantedById, grantedByUsername, protectedAccount]
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        twoFactorActive:
+          type: boolean
+          description: False while they still have to set up their codes.
+        grantedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Null when it was not recorded.
+        grantedById:
+          type: string
+          nullable: true
+          description: Null when named on the server, or by an account deleted since.
+        grantedByUsername:
+          type: string
+          nullable: true
+        protectedAccount:
+          type: boolean
+          description: Nobody can change this account here.
     LoginCodeRequest:
       type: object
       required: [twoFactorToken, code]
@@ -3245,7 +3450,7 @@ components:
         type:
           type: string
           enum:
-            [REGISTRATION_APPROVED, REGISTRATION_REJECTED, LOGIN_CODE_REFUSED, ADMIN_SPACE_CODE_REFUSED, RECIPE_UPDATED, RECIPE_DELETED,
+            [REGISTRATION_APPROVED, REGISTRATION_REJECTED, ADMIN_NAMED, ADMIN_REMOVED, LOGIN_CODE_REFUSED, ADMIN_SPACE_CODE_REFUSED, RECIPE_UPDATED, RECIPE_DELETED,
              CATEGORY_CREATED, CATEGORY_UPDATED, CATEGORY_DELETED, TAG_CREATED, TAG_UPDATED, TAG_DELETED,
              UNIT_CREATED, UNIT_UPDATED, UNIT_DELETED, INGREDIENT_UPDATED, INGREDIENT_DELETED]
         outcome:

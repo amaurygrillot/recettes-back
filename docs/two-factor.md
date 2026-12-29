@@ -44,6 +44,8 @@ with a `type` and a `twoFactorToken`:
 | `two-factor-required` | `POST /auth/login/code`, with a code. Refused everywhere else |
 | `two-factor-setup-required` | a bearer token, for `/users/two-factor/setup` and the two steps under it. Refused everywhere else |
 
+`POST /auth/login/mcp` is the same second step for an MCP client ([mcp-server.md](mcp-server.md)).
+
 A 403 like the one of an account waiting for approval: the password is right, and it is not enough. A 200 with another
 body would have made every client that reads the token as text store something that is not one.
 
@@ -93,12 +95,14 @@ precisely someone sitting at an open session.
 | Route | When |
 |---|---|
 | `PUT /recipes/{id}`, `DELETE /recipes/{id}` | the recipe is somebody else's |
+| `PUT /admin/members/{id}/admin-role`, `DELETE` the same | always, and an administrator without a second factor has to set one up first |
 
 Missing, the answer is 403 `two-factor-code-required`: the client asks for one and sends the request again. That leaves
 no line in the journal, because nothing was attempted. A wrong code does ([admin-actions.md](admin-actions.md)).
 
-To add one: take an `AdminProof` in the service method and call `DangerousActionGuard.require` inside
-`AdminActionJournal.run`.
+To add one: take an `AdminProof` in the service method and call `DangerousActionGuard.requireAlways` inside
+`AdminActionJournal.run`. `require`, which lets an administrator without a second factor through, is only for what they
+could already do before there was one.
 
 ## What is stored
 

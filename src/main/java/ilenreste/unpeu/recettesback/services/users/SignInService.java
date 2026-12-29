@@ -1,5 +1,6 @@
 package ilenreste.unpeu.recettesback.services.users;
 
+import ilenreste.unpeu.recettesback.exceptions.ForbiddenOperationException;
 import ilenreste.unpeu.recettesback.exceptions.TwoFactorException;
 import ilenreste.unpeu.recettesback.exceptions.TwoFactorLoginException;
 import ilenreste.unpeu.recettesback.exceptions.TwoFactorProblem;
@@ -21,8 +22,6 @@ import java.util.UUID;
 @Log4j2
 @Service
 public class SignInService {
-
-    private static final String ADMIN_AUTHORITY = "ADMIN";
 
     private final TwoFactorPolicy policy;
     private final TwoFactorVerifier verifier;
@@ -71,13 +70,34 @@ public class SignInService {
      * @throws TwoFactorException (401) the first step is too old, or the code is wrong or already used
      */
     public String withCode(String twoFactorToken, String code) {
+        return tokenFor(requireCode(twoFactorToken, code), true);
+    }
+
+    /**
+     * The same second step, for an MCP client of the site's owner: a longer token that opens {@code /mcp} and nothing
+     * else.
+     *
+     * @throws TwoFactorException          (401) as {@link #withCode}
+     * @throws ForbiddenOperationException (403) the account is not the owner's
+     */
+    public String forMcp(String twoFactorToken, String code) {
+        CustomUserDetails member = requireCode(twoFactorToken, code);
+        if (!isAdmin(member) || !holds(member, AccountRoles.EXPLOITATION)) {
+            log.warn("Refusing an MCP token to user {}: not the owner's account", member.getId());
+            throw new ForbiddenOperationException("The MCP server is for the owner of the site.");
+        }
+        log.warn("MCP token given to user {} from {}", member.getId(), clientAddress.currentAddress());
+        return tokenIssuer.issueFor(TokenPurpose.MCP, member);
+    }
+
+    private CustomUserDetails requireCode(String twoFactorToken, String code) {
         CustomUserDetails member = memberOf(twoFactorToken);
         try {
             verifier.requireAnyCode(member.getId(), code);
         } catch (TwoFactorException refusal) {
             throw loginRefusal(member, refusal);
         }
-        return tokenFor(member, true);
+        return member;
     }
 
     /** Once a second factor has just been set up, whose code was given then. */
@@ -133,6 +153,10 @@ public class SignInService {
     }
 
     private static boolean isAdmin(CustomUserDetails member) {
-        return member.getAuthorities().stream().anyMatch(role -> ADMIN_AUTHORITY.equals(role.getAuthority()));
+        return holds(member, AccountRoles.ADMIN);
+    }
+
+    private static boolean holds(CustomUserDetails member, String roleName) {
+        return member.getAuthorities().stream().anyMatch(role -> roleName.equals(role.getAuthority()));
     }
 }

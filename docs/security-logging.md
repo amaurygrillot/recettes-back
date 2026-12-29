@@ -14,6 +14,8 @@ trace per request.
 | Login refused at the code, or first step too old | `info` | `SignInService` | user id when known, client address, reason |
 | Second-factor code refused, recovery code used | `warn` | `TwoFactorVerifier` | user id, codes left |
 | Second factor set up, turned off, recovery codes renewed | `warn` | `TwoFactorSetupService`, `TwoFactorService` | user id |
+| MCP token given, or refused to another account | `warn` | `SignInService` | user id |
+| A token claims a right the account has lost | `info` | `EffectiveRoles` | user id |
 | Administration opened, or found closed | `info` | `AdminSpace` | user id |
 | Login refused (wrong password, unknown user, disabled) | `info` | `LoginService`, and `warn` in `ProblemDetailErrorResponder` | client address, exception type |
 | Login refused, account waiting for approval | `info` | `LoginService` | user id |

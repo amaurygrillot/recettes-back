@@ -305,9 +305,16 @@ Whatever an administrator does to the shared vocabulary, to an account or to som
 new administrator's action needs its `AdminActionType`. The journal holds ids and never a username or a title. See
 [docs/admin-actions.md](docs/admin-actions.md).
 
+### Roles
+
+`AccountRoles` names them. An administrator names others through `AdminRoleService`; `EXPLOITATION` is only ever given in
+SQL and protects its account. The `ADMIN` and `EXPLOITATION` claims of a token are checked against the database at every
+request (`EffectiveRoles`). See [docs/admin-role.md](docs/admin-role.md).
+
 ### MCP server
 
-`POST /mcp` serves MCP tools (Spring AI, Streamable HTTP, stateless) over the same JWT filter chain, **admin-only**; the tools in
+`POST /mcp` serves MCP tools (Spring AI, Streamable HTTP, stateless) over the same JWT filter chain, **for the owner
+only** (`ADMIN` and `EXPLOITATION`, with the 12-hour token of `POST /auth/login/mcp`); the tools in
 `RecipeMcpTools` / `ReferenceMcpTools` delegate to the services. When you add or change a request record those tools
 take, mark every genuinely optional component `@JsonProperty(required = false)` — the generated tool schema treats all
 components as required otherwise. See [docs/mcp-server.md](docs/mcp-server.md).

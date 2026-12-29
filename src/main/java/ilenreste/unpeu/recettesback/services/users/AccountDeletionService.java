@@ -5,6 +5,7 @@ import ilenreste.unpeu.recettesback.exceptions.ForbiddenOperationException;
 import ilenreste.unpeu.recettesback.exceptions.LastAdministratorException;
 import ilenreste.unpeu.recettesback.exceptions.ResourceNotFoundException;
 import ilenreste.unpeu.recettesback.models.users.requests.DeleteAccountRequest;
+import ilenreste.unpeu.recettesback.repositories.users.RolesRepository;
 import ilenreste.unpeu.recettesback.repositories.users.UsersRepository;
 import ilenreste.unpeu.recettesback.services.media.MediaService;
 import ilenreste.unpeu.recettesback.services.recipes.RecipeListService;
@@ -27,18 +28,19 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AccountDeletionService {
 
-    private static final String ADMIN_ROLE = "ADMIN";
-
     private final UsersRepository usersRepository;
+    private final RolesRepository rolesRepository;
     private final PasswordEncoder passwordEncoder;
     private final RecipeListService recipeListService;
     private final RecipeService recipeService;
     private final MediaService mediaService;
 
-    public AccountDeletionService(UsersRepository usersRepository, PasswordEncoder passwordEncoder,
+    public AccountDeletionService(UsersRepository usersRepository, RolesRepository rolesRepository,
+                                  PasswordEncoder passwordEncoder,
                                   RecipeListService recipeListService, RecipeService recipeService,
                                   MediaService mediaService) {
         this.usersRepository = usersRepository;
+        this.rolesRepository = rolesRepository;
         this.passwordEncoder = passwordEncoder;
         this.recipeListService = recipeListService;
         this.recipeService = recipeService;
@@ -98,8 +100,12 @@ public class AccountDeletionService {
     }
 
     private void requireNotLastAdministrator(UserEntity user) {
-        boolean admin = user.getRoles().stream().anyMatch(role -> ADMIN_ROLE.equalsIgnoreCase(role.getName()));
-        if (admin && usersRepository.countByRoles_NameIgnoreCase(ADMIN_ROLE) <= 1) {
+        if (!AccountRoles.isAdmin(user)) {
+            return;
+        }
+        // The last two leaving at the same moment would each count the other: one at a time.
+        rolesRepository.lock(AccountRoles.ADMIN);
+        if (usersRepository.countByRoles_NameIgnoreCase(AccountRoles.ADMIN) <= 1) {
             log.warn("Refusing to delete account {}: it is the last administrator's", user.getId());
             throw new LastAdministratorException();
         }

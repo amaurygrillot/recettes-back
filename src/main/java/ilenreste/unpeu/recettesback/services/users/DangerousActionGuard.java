@@ -27,9 +27,25 @@ public class DangerousActionGuard {
      * @throws ilenreste.unpeu.recettesback.exceptions.RateLimitExceededException (429) too many wrong codes
      */
     public void require(String administratorId, AdminProof proof) {
-        if (proof.codeless() || !policy.guardsAdministrator(administratorId)) {
-            return;
+        if (!proof.codeless() && policy.guardsAdministrator(administratorId)) {
+            requireCode(administratorId, proof);
         }
+    }
+
+    /**
+     * For what only the administration offers, and no way in is exempt from: an administrator without a second factor
+     * has to set one up first, even while it is not mandatory.
+     *
+     * @throws TwoFactorException as {@link #require}
+     */
+    public void requireAlways(String administratorId, AdminProof proof) {
+        if (!policy.isActive(administratorId)) {
+            throw new TwoFactorException(TwoFactorProblem.SETUP_REQUIRED);
+        }
+        requireCode(administratorId, proof);
+    }
+
+    private void requireCode(String administratorId, AdminProof proof) {
         if (!StringUtils.hasText(proof.code())) {
             throw new TwoFactorException(TwoFactorProblem.CODE_REQUIRED);
         }

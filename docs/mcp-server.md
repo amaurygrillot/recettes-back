@@ -13,18 +13,18 @@ API — there is no second deployable.
   request stands alone and is authenticated on its own, which is exactly how the REST API already behaves
   (`SessionCreationPolicy.STATELESS`). A stateful session would be lost on every restart for nothing — we use none of the
   features it exists for (server-initiated notifications, sampling). STDIO was rejected: it has no HTTP identity at all.
-- **No second factor per call.** Nobody is there to type a code, so `/mcp` neither closes after 15 minutes nor asks for
-  one before changing somebody else's recipe ([two-factor.md](two-factor.md)). The login that gives its token does ask
-  for one, which `scripts/register-mcp.*` cannot do yet: for an account with a second factor, get the token through
-  `POST /auth/login/code`.
-- **Same JWT, same filter chain, administrators only.** `/mcp` carries its own `hasRole("ADMIN")` rule in
-  `SecurityFilterConfig`: anonymous callers get 401, a logged-in non-admin 403, and that includes the read-only tools.
-  The MCP server is the owner's tool for managing the library, not a public API, so it is stricter than REST, where
-  recipe reads are public. One URL rule is enough because the rule is the same for every tool; it would not be if
-  some tools were meant for ordinary users, since they all share `/mcp` and a URL matcher cannot tell them apart. The
-  account must hold the `ADMIN` role *when the token is minted*, so grant it ([admin-role.md](admin-role.md)) and
-  log in again. Tokens come from `POST /auth/login` and die at each restart unless
-  `JWT_PRIVATE_KEY` is set ([jwt-signing-key.md](jwt-signing-key.md)).
+- **For the owner of the site, with a token of its own.** Decided on 2026-12-29, when administrators became several.
+  `/mcp` edits and deletes everything in a loop and nobody is there to type a code, so it is not opened to every
+  administrator: the account needs `ADMIN` **and** `EXPLOITATION` ([admin-role.md](admin-role.md)), and a second factor.
+  - `POST /auth/login/mcp` takes the place of `POST /auth/login/code` as the second step of the login, and answers a
+    token **valid 12 hours that opens `/mcp` and nothing else**. An ordinary login does not open `/mcp`, the owner's
+    included: 403. Taken from a client's configuration file, that token gives neither the site nor the administration.
+  - 12 hours, because a client cannot ask for a code when its token runs out, and an hour made it unusable for a day's
+    work. « Log out everywhere », a new password or either role taken away end it at once.
+  - No code per call, and it does not close after 15 minutes: the code was given for the token.
+  - Exchanging the *login step* rather than an open session costs one code instead of two, since a code works once.
+  - One URL rule is enough because it is the same for every tool, read-only ones included.
+  - Tokens die at each restart unless `JWT_PRIVATE_KEY` is set ([jwt-signing-key.md](jwt-signing-key.md)).
 - **Tools delegate to the services**, like the controllers, and so inherit every rule unchanged — above all "you may edit
   a recipe because you wrote it", which lives in `RecipeService`. They sit beside the controllers
   (`RecipeMcpTools`, `ReferenceMcpTools`) because they are the same kind of thing: an HTTP-facing adapter.
@@ -49,7 +49,7 @@ API — there is no second deployable.
 | `list_tags`, `list_units` | | read-only |
 | `search_ingredients` | by name prefix, first 100 | read-only |
 | `create_ingredient` | | |
-| `create_/update_/delete_` `category`, `tag`, `unit`; `update_/delete_ingredient` | admin only (`AdminReferenceMcpTools`) | delete is destructive |
+| `create_/update_/delete_` `category`, `tag`, `unit`; `update_/delete_ingredient` | `AdminReferenceMcpTools` | delete is destructive |
 
 ## Recipe lists are not offered
 
@@ -71,7 +71,8 @@ that must be present.
 
 ## Connecting
 
-Claude Code (after logging in to get a token):
+`scripts/register-mcp.ps1 -Username <you>` (Windows) or `scripts/register-mcp.sh -u <you>` asks for the password, then a
+code, and registers the server in Claude Code. By hand, with the token of `POST /auth/login/mcp`:
 
 ```bash
 claude mcp add --transport http recettes http://localhost:8080/mcp --header "Authorization: Bearer <token>"
