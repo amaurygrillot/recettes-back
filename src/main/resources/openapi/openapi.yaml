@@ -72,11 +72,15 @@ tags:
     description: The journal of what administrators do, read-only and admin-only. See docs/admin-actions.md.
   - name: Recipes
     description: Recipes. Reads are public; writing needs a login; editing or deleting needs to be the author or an admin.
+  - name: Admin recipes
+    description: The recipes for the administrators, hidden ones included. Requires the `ADMIN` role.
   - name: Recipe lists
     description: >-
       A member's private lists of recipes, each with a name and an emoji. Every route needs a login, and a list is only
       ever visible to its owner: someone else's list is a 404, exactly like one that does not exist. The content of a
       list is read through `GET /recipes?listId=`.
+  - name: Vocabulary
+    description: The categories, tags and units as a whole, for the administrators.
   - name: Categories
     description: The taxonomy that drives navigation, and the hierarchy it forms. Reads are public, writes are admin-only.
   - name: Tags
@@ -1070,6 +1074,7 @@ paths:
               [REGISTRATION_APPROVED, REGISTRATION_REJECTED, ADMIN_NAMED, ADMIN_REMOVED,
                MEMBER_LOGGED_OUT, MEMBER_SUSPENDED, MEMBER_REINSTATED, MEMBER_TWO_FACTOR_RESET, MEMBER_DELETED,
                LOGIN_CODE_REFUSED, ADMIN_SPACE_CODE_REFUSED, RECIPE_UPDATED, RECIPE_DELETED,
+               RECIPE_HIDDEN, RECIPE_SHOWN,
                CATEGORY_CREATED, CATEGORY_UPDATED, CATEGORY_DELETED, TAG_CREATED, TAG_UPDATED, TAG_DELETED,
                UNIT_CREATED, UNIT_UPDATED, UNIT_DELETED, INGREDIENT_UPDATED, INGREDIENT_DELETED]
         - $ref: '#/components/parameters/Page'
@@ -1238,6 +1243,158 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
 
+  # ---------------------------------------------------------------------------------------------- admin recipes
+  /admin/recipes:
+    get:
+      # Hand-written signature (AdminRecipeController.searchAdminRecipes), for the same reason as GET /recipes.
+      x-internal: true
+      tags: [Admin recipes]
+      operationId: searchAdminRecipes
+      summary: Search the recipes, hidden ones included
+      description: >-
+        A page of recipe summaries, the newest first unless `sortBy` says otherwise. Requires the `ADMIN` role.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - name: titleOrAuthor
+          in: query
+          description: Part of the title or of the author's username, whatever the case.
+          schema:
+            type: string
+            maxLength: 200
+        - name: categoryId
+          in: query
+          description: The recipes of this category and of everything filed under it.
+          schema:
+            type: string
+        - name: hidden
+          in: query
+          description: '`true` for the hidden recipes only, `false` for the others only. Absent means both.'
+          schema:
+            type: boolean
+        - name: sortBy
+          in: query
+          description: The column to order by, from a closed set. Defaults to `CREATED_AT`. Any other value is a 400.
+          schema:
+            type: string
+            enum: [CREATED_AT, TITLE, AUTHOR]
+        - name: direction
+          in: query
+          description: Defaults to `DESC`.
+          schema:
+            type: string
+            enum: [ASC, DESC]
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: A page of recipe summaries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageRecipeSummaryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/recipes/{id}:
+    get:
+      tags: [Admin recipes]
+      operationId: getAdminRecipe
+      summary: Read a recipe as an administrator
+      description: >-
+        The recipe, hidden or not, and in how many lists it is. To delete it: `DELETE /recipes/{id}`. Requires the
+        `ADMIN` role.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: The recipe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRecipeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/recipes/{id}/hiding:
+    put:
+      tags: [Admin recipes]
+      operationId: hideRecipe
+      summary: Hide a recipe
+      description: >-
+        For everybody else than its author and the administrators it no longer exists, nor do its pictures; it stays in
+        the lists it is in, as a row that is `unavailable`. Requires the `ADMIN` role. A recipe already hidden is a 204
+        too, and keeps its date.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Done.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Admin recipes]
+      operationId: showRecipe
+      summary: Show a hidden recipe again
+      description: >-
+        It is back everywhere, at the same place in the lists. Requires the `ADMIN` role. A recipe that is not hidden is
+        a 204 too.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Done.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ------------------------------------------------------------------------------------------------- vocabulary
+  /admin/vocabulary/usage:
+    get:
+      tags: [Vocabulary]
+      operationId: getVocabularyUsage
+      summary: How many recipes use each category, tag and unit
+      description: Requires the `ADMIN` role.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      responses:
+        '200':
+          description: The number of recipes, by id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VocabularyUsageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   # ---------------------------------------------------------------------------------------------------- recipes
   /recipes:
     get:
@@ -1266,6 +1423,11 @@ paths:
         the one criterion that needs a login: the operation stays public, but a request with `listId` and no token is a
         401, and a list that is not the caller's (or does not exist) is a 404. With `listId` and no `sortBy`, the recipes
         come most recently added first (`ADDED_AT`).
+
+
+        A recipe an administrator hid is found only by its author and the administrators, with its `hiddenAt`. In the
+        whole content of a list (`listId` and no other criterion) it keeps its place for the others too, as a row that
+        is `unavailable` and gives nothing but its id; sorted by title, those rows come last.
       security: []
       parameters:
         - name: title
@@ -1419,6 +1581,9 @@ paths:
       tags: [Recipes]
       operationId: getRecipe
       summary: Get one recipe
+      description: >-
+        A recipe an administrator hid is a 404 like one that does not exist, except for its author and the
+        administrators, who get it with its `hiddenAt`.
       security: []
       responses:
         '200':
@@ -2052,8 +2217,8 @@ paths:
       operationId: deleteCategory
       summary: Delete a category
       description: >-
-        A 409 rather than a cascade if any recipe still uses it, or if it still has subcategories. Requires the `ADMIN`
-        role.
+        The recipes that have it lose it: `GET /admin/vocabulary/usage` says how many. A 409 if it still has
+        subcategories. Requires the `ADMIN` role.
       security:
         - bearerAuth: []
       x-required-role: ADMIN
@@ -2214,7 +2379,9 @@ paths:
       tags: [Tags]
       operationId: deleteTag
       summary: Delete a tag
-      description: A 409 rather than a cascade if any recipe still uses it. Requires the `ADMIN` role.
+      description: >-
+        The recipes that have it lose it: `GET /admin/vocabulary/usage` says how many. A 409 only if a recipe is given it
+        at the same moment. Requires the `ADMIN` role.
       security:
         - bearerAuth: []
       x-required-role: ADMIN
@@ -2581,6 +2748,10 @@ paths:
         **Never serves the photo of a recipe list**, whoever asks, its owner and an administrator included: that answers
         404, exactly like an id that does not exist. A list's photo is read only through its list,
         `GET /lists/{id}/cover`.
+
+
+        **Nor the pictures of a hidden recipe**, except to its author and the administrators, who must then send their
+        token: a 404 again for the others. A picture that a visible recipe or an ingredient uses too stays public.
       x-spring-provide-args:
         - org.springframework.web.context.request.WebRequest webRequest
       security: []
@@ -2603,7 +2774,7 @@ paths:
               schema:
                 type: string
             Cache-Control:
-              description: '`public, max-age=31536000, immutable`'
+              description: '`public, max-age=31536000, immutable`; `no-cache, private` for the picture of a hidden recipe'
               schema:
                 type: string
             Content-Disposition:
@@ -3211,6 +3382,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CategoryTreeResponse'
+    VocabularyUsageResponse:
+      type: object
+      required: [categories, tags, units]
+      description: Each is the number of recipes by id. An id that no recipe uses is absent.
+      properties:
+        categories:
+          type: object
+          description: Those filed under the category itself, without its subcategories.
+          additionalProperties:
+            type: integer
+            format: int64
+        tags:
+          type: object
+          description: By tag id.
+          additionalProperties:
+            type: integer
+            format: int64
+        units:
+          type: object
+          description: By unit id.
+          additionalProperties:
+            type: integer
+            format: int64
     TagRequest:
       type: object
       required: [name]
@@ -3567,6 +3761,11 @@ components:
         updatedAt:
           type: string
           format: date-time
+        hiddenAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When an administrator hid the recipe. Only its author and the administrators get a hidden one.
     RecipeSummaryResponse:
       type: object
       properties:
@@ -3598,6 +3797,26 @@ components:
         createdAt:
           type: string
           format: date-time
+        hiddenAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When an administrator hid the recipe. Only its author and the administrators get a hidden one.
+        unavailable:
+          type: boolean
+          description: >-
+            Only in a list: the recipe is hidden from the caller. Everything but `id` is then null or empty; the id is
+            there to take the recipe out of the list.
+    AdminRecipeResponse:
+      type: object
+      required: [recipe, listCount]
+      properties:
+        recipe:
+          $ref: '#/components/schemas/RecipeResponse'
+        listCount:
+          type: integer
+          format: int64
+          description: In how many lists it is, all members together. The lists themselves are private.
 
     # --------------------------------------------------------------------------------------------- recipe lists
     RecipeListRequest:
@@ -3718,6 +3937,7 @@ components:
             [REGISTRATION_APPROVED, REGISTRATION_REJECTED, ADMIN_NAMED, ADMIN_REMOVED,
                MEMBER_LOGGED_OUT, MEMBER_SUSPENDED, MEMBER_REINSTATED, MEMBER_TWO_FACTOR_RESET, MEMBER_DELETED,
                LOGIN_CODE_REFUSED, ADMIN_SPACE_CODE_REFUSED, RECIPE_UPDATED, RECIPE_DELETED,
+               RECIPE_HIDDEN, RECIPE_SHOWN,
              CATEGORY_CREATED, CATEGORY_UPDATED, CATEGORY_DELETED, TAG_CREATED, TAG_UPDATED, TAG_DELETED,
              UNIT_CREATED, UNIT_UPDATED, UNIT_DELETED, INGREDIENT_UPDATED, INGREDIENT_DELETED]
         outcome:

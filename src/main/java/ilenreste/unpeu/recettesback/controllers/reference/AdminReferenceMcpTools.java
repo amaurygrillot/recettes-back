@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
  * {@code SecurityFilterConfig}), so no tool checks the role itself. The services do not check roles either, so these
  * tools must never be reachable by a non-admin: do not relax the {@code /mcp} rule without adding the check back.
  * <p>
- * Everything else — 404 for an unknown id, 409 when a category, tag, unit or ingredient is still in use — is the
+ * Everything else — 404 for an unknown id, 409 when a unit or an ingredient is still in use — is the
  * services' own and reaches the client as a tool error.
  */
 @Log4j2
@@ -32,6 +32,7 @@ import org.springframework.stereotype.Component;
 public class AdminReferenceMcpTools {
 
     private static final String IN_USE = " Refused if any recipe still uses it.";
+    private static final String TAKEN_OFF = " Every recipe that has it loses it.";
 
     private final CategoryService categoryService;
     private final TagService tagService;
@@ -65,7 +66,7 @@ public class AdminReferenceMcpTools {
     }
 
     @McpTool(name = "delete_category",
-            description = "Delete a category." + IN_USE + " Also refused while it has subcategories.",
+            description = "Delete a category." + TAKEN_OFF + " Refused while it has subcategories.",
             annotations = @McpTool.McpAnnotations(destructiveHint = true, openWorldHint = false))
     public String deleteCategory(@McpToolParam(description = "The category id") String id) {
         log.info("MCP delete_category {}", id);
@@ -88,7 +89,7 @@ public class AdminReferenceMcpTools {
         return tagService.updateTag(id, requestValidator.validated(tag));
     }
 
-    @McpTool(name = "delete_tag", description = "Delete a tag." + IN_USE,
+    @McpTool(name = "delete_tag", description = "Delete a tag." + TAKEN_OFF,
             annotations = @McpTool.McpAnnotations(destructiveHint = true, openWorldHint = false))
     public String deleteTag(@McpToolParam(description = "The tag id") String id) {
         log.info("MCP delete_tag {}", id);

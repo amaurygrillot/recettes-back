@@ -46,6 +46,8 @@ public interface RecipeListEntriesRepository extends JpaRepository<RecipeListEnt
      * A recipe without a cover has no row in the inner join, so it is skipped rather than taking a slot: the
      * mosaic of a list whose newest recipes have no photo shows the older ones'. The alias is quoted because
      * PostgreSQL folds unquoted ones to lower case and the projection reads them by name.
+     * <p>
+     * A recipe hidden from the caller ({@code viewerId}, {@code seesHidden}) is skipped too: docs/hidden-recipes.md.
      */
     @Query(nativeQuery = true, value = """
             SELECT ranked.list_id AS "listId", ranked.media_id AS "mediaId"
@@ -53,6 +55,9 @@ public interface RecipeListEntriesRepository extends JpaRepository<RecipeListEnt
                 SELECT e.list_id, c.media_id,
                        ROW_NUMBER() OVER (PARTITION BY e.list_id ORDER BY e.added_at DESC, e.recipe_id) AS slot
                 FROM recipe_list_entries e
+                JOIN recipes r
+                  ON r.id = e.recipe_id
+                 AND (r.hidden_at IS NULL OR :seesHidden OR r.author_id = :viewerId)
                 JOIN recipe_cover_pictures c
                   ON c.recipe_id = e.recipe_id
                  AND c.position = (SELECT MIN(first_cover.position) FROM recipe_cover_pictures first_cover
@@ -62,7 +67,11 @@ public interface RecipeListEntriesRepository extends JpaRepository<RecipeListEnt
             WHERE ranked.slot <= :limit
             ORDER BY ranked.list_id, ranked.slot
             """)
-    List<ListCover> findCovers(@Param("listIds") Collection<String> listIds, @Param("limit") int limit);
+    List<ListCover> findCovers(@Param("listIds") Collection<String> listIds, @Param("limit") int limit,
+                               @Param("viewerId") String viewerId, @Param("seesHidden") boolean seesHidden);
+
+    /** In how many lists, all members together, a recipe is. */
+    long countByRecipeId(String recipeId);
 
     /** Which of this owner's lists hold the recipe, in one statement for all of them. */
     @Query("""

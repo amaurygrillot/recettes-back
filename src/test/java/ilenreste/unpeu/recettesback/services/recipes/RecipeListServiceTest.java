@@ -41,6 +41,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -79,7 +80,8 @@ class RecipeListServiceTest {
         usersRepository = mock(UsersRepository.class);
         currentUserService = mock(CurrentUserService.class);
         mediaService = mock(MediaService.class);
-        service = new RecipeListService(listsRepository, entriesRepository, recipesRepository, usersRepository,
+        service = new RecipeListService(listsRepository, entriesRepository,
+                new RecipeVisibility(currentUserService, recipesRepository), usersRepository,
                 currentUserService, new ReferenceNameNormalizer(), new RecipeListMapper(),
                 Clock.fixed(NOW, ZoneOffset.UTC), mediaService, mock(EntityManager.class));
         signInAs(ME);
@@ -243,7 +245,7 @@ class RecipeListServiceTest {
         ListCover first = cover("list-1", "m1");
         ListCover second = cover("list-1", "m2");
         when(entriesRepository.countEntriesOf(List.of("list-1"))).thenReturn(List.of(twelve));
-        when(entriesRepository.findCovers(List.of("list-1"), RecipeListService.COVER_MOSAIC_SIZE))
+        when(entriesRepository.findCovers(List.of("list-1"), RecipeListService.COVER_MOSAIC_SIZE, ME, false))
                 .thenReturn(List.of(first, second));
 
         RecipeListResponse response = service.get("list-1");
@@ -297,7 +299,7 @@ class RecipeListServiceTest {
         EntryCount three = entryCount("full", 3);
         ListCover onlyCover = cover("full", "m1");
         when(entriesRepository.countEntriesOf(ids)).thenReturn(List.of(three));
-        when(entriesRepository.findCovers(ids, RecipeListService.COVER_MOSAIC_SIZE)).thenReturn(List.of(onlyCover));
+        when(entriesRepository.findCovers(ids, RecipeListService.COVER_MOSAIC_SIZE, ME, false)).thenReturn(List.of(onlyCover));
 
         List<RecipeListResponse> lists = service.list(null);
 
@@ -308,8 +310,8 @@ class RecipeListServiceTest {
         assertThat(lists.get(1).recipeCoverMediaIds()).isEmpty();
         assertThat(lists).extracting(RecipeListResponse::containsRecipe).containsOnlyNulls();
         verify(entriesRepository).countEntriesOf(anyCollection());
-        verify(entriesRepository).findCovers(anyCollection(), anyInt());
-        verify(recipesRepository, never()).existsById(anyString());
+        verify(entriesRepository).findCovers(anyCollection(), anyInt(), any(), anyBoolean());
+        verifyNoInteractions(recipesRepository);
     }
 
     @Test
@@ -317,7 +319,7 @@ class RecipeListServiceTest {
         RecipeListEntity holding = storedList("holding", ME, "Avec");
         RecipeListEntity without = storedList("without", ME, "Sans");
         when(listsRepository.findByOwnerIdOrderByNormalizedNameAscNameAsc(ME)).thenReturn(List.of(holding, without));
-        when(recipesRepository.existsById("tarte")).thenReturn(true);
+        when(recipesRepository.findVisibleAuthorId("tarte", ME, false)).thenReturn(Optional.of(SOMEONE_ELSE));
         when(entriesRepository.findListIdsHolding("tarte", ME)).thenReturn(Set.of("holding"));
 
         List<RecipeListResponse> lists = service.list("tarte");
@@ -327,7 +329,7 @@ class RecipeListServiceTest {
 
     @Test
     void list_withContainingNamingNoRecipe_is404() {
-        when(recipesRepository.existsById("nope")).thenReturn(false);
+        when(recipesRepository.findVisibleAuthorId("nope", ME, false)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.list("nope")).isInstanceOf(ResourceNotFoundException.class);
         verifyNoInteractions(listsRepository);
@@ -377,7 +379,7 @@ class RecipeListServiceTest {
     @Test
     void addRecipe_putsTheRecipeInTheListStampedWithTheClock() {
         storedList("list-1", ME, "Desserts");
-        when(recipesRepository.existsById("tarte")).thenReturn(true);
+        when(recipesRepository.findVisibleAuthorId("tarte", ME, false)).thenReturn(Optional.of(SOMEONE_ELSE));
         when(entriesRepository.insertIfAbsent("list-1", "tarte", NOW)).thenReturn(1);
 
         service.addRecipe("list-1", "tarte");
@@ -388,7 +390,7 @@ class RecipeListServiceTest {
     @Test
     void addRecipe_thatIsAlreadyThere_isASuccessThatChangesNothing() {
         storedList("list-1", ME, "Desserts");
-        when(recipesRepository.existsById("tarte")).thenReturn(true);
+        when(recipesRepository.findVisibleAuthorId("tarte", ME, false)).thenReturn(Optional.of(SOMEONE_ELSE));
         when(entriesRepository.insertIfAbsent("list-1", "tarte", NOW)).thenReturn(0);
 
         service.addRecipe("list-1", "tarte");
@@ -399,7 +401,7 @@ class RecipeListServiceTest {
     @Test
     void addRecipe_toAFullList_isTheListFullConflict() {
         storedList("list-1", ME, "Desserts");
-        when(recipesRepository.existsById("tarte")).thenReturn(true);
+        when(recipesRepository.findVisibleAuthorId("tarte", ME, false)).thenReturn(Optional.of(SOMEONE_ELSE));
         when(entriesRepository.countByListId("list-1")).thenReturn((long) RecipeListService.MAX_RECIPES_PER_LIST);
 
         assertThatThrownBy(() -> service.addRecipe("list-1", "tarte"))
@@ -412,7 +414,7 @@ class RecipeListServiceTest {
     @Test
     void addRecipe_toAListHoldingTwoHundredLessOne_isAccepted() {
         storedList("list-1", ME, "Desserts");
-        when(recipesRepository.existsById("tarte")).thenReturn(true);
+        when(recipesRepository.findVisibleAuthorId("tarte", ME, false)).thenReturn(Optional.of(SOMEONE_ELSE));
         when(entriesRepository.countByListId("list-1")).thenReturn(RecipeListService.MAX_RECIPES_PER_LIST - 1L);
         when(entriesRepository.insertIfAbsent("list-1", "tarte", NOW)).thenReturn(1);
 
@@ -424,7 +426,7 @@ class RecipeListServiceTest {
     @Test
     void addRecipe_thatIsAlreadyInAFullList_stillSucceeds_becauseNothingIsBeingAdded() {
         storedList("list-1", ME, "Desserts");
-        when(recipesRepository.existsById("tarte")).thenReturn(true);
+        when(recipesRepository.findVisibleAuthorId("tarte", ME, false)).thenReturn(Optional.of(SOMEONE_ELSE));
         when(entriesRepository.existsById(new RecipeListEntryId("list-1", "tarte"))).thenReturn(true);
         when(entriesRepository.countByListId("list-1")).thenReturn((long) RecipeListService.MAX_RECIPES_PER_LIST);
         when(entriesRepository.insertIfAbsent("list-1", "tarte", NOW)).thenReturn(0);
@@ -437,7 +439,7 @@ class RecipeListServiceTest {
     @Test
     void addRecipe_unknownRecipe_is404_andNothingIsInserted() {
         storedList("list-1", ME, "Desserts");
-        when(recipesRepository.existsById("nope")).thenReturn(false);
+        when(recipesRepository.findVisibleAuthorId("nope", ME, false)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.addRecipe("list-1", "nope")).isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("No recipe with id nope");
@@ -565,7 +567,7 @@ class RecipeListServiceTest {
     @Test
     void addRecipe_whenTheListOrTheRecipeIsDeletedBeforeTheInsert_is404_notAServerError() {
         storedList("list-1", ME, "Desserts");
-        when(recipesRepository.existsById("tarte")).thenReturn(true);
+        when(recipesRepository.findVisibleAuthorId("tarte", ME, false)).thenReturn(Optional.of(SOMEONE_ELSE));
         when(entriesRepository.insertIfAbsent("list-1", "tarte", NOW)).thenThrow(new DataIntegrityViolationException(
                 "foreign key violation", new SQLException("insert violates foreign key constraint", "23503")));
 
@@ -576,7 +578,7 @@ class RecipeListServiceTest {
     @Test
     void addRecipe_whenSomeOtherConstraintRefusesTheInsert_isNotTurnedInto404() {
         storedList("list-1", ME, "Desserts");
-        when(recipesRepository.existsById("tarte")).thenReturn(true);
+        when(recipesRepository.findVisibleAuthorId("tarte", ME, false)).thenReturn(Optional.of(SOMEONE_ELSE));
         DataIntegrityViolationException notNull = new DataIntegrityViolationException(
                 "null value", new SQLException("null value in column violates not-null constraint", "23502"));
         when(entriesRepository.insertIfAbsent("list-1", "tarte", NOW)).thenThrow(notNull);
@@ -609,7 +611,7 @@ class RecipeListServiceTest {
     @Test
     void addRecipe_asksWhetherTheRecipeIsAlreadyThere_onlyWhenTheListIsFull() {
         storedList("list-1", ME, "Desserts");
-        when(recipesRepository.existsById("tarte")).thenReturn(true);
+        when(recipesRepository.findVisibleAuthorId("tarte", ME, false)).thenReturn(Optional.of(SOMEONE_ELSE));
         when(entriesRepository.countByListId("list-1")).thenReturn(RecipeListService.MAX_RECIPES_PER_LIST - 1L);
         when(entriesRepository.insertIfAbsent("list-1", "tarte", NOW)).thenReturn(1);
 

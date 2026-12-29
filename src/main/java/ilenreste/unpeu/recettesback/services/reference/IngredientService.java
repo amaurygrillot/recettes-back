@@ -68,7 +68,7 @@ public class IngredientService extends AbstractReferenceService<IngredientEntity
     }
 
     @Override
-    protected boolean isUsed(String id) {
+    protected boolean isNeededByRecipes(String id) {
         return recipesRepository.isIngredientUsed(id);
     }
 

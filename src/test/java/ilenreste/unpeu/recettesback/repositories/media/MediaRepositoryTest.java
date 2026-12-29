@@ -2,7 +2,10 @@ package ilenreste.unpeu.recettesback.repositories.media;
 
 import ilenreste.unpeu.recettesback.configuration.JpaAuditingConfig;
 import ilenreste.unpeu.recettesback.entities.media.MediaEntity;
+import ilenreste.unpeu.recettesback.entities.recipes.RecipeEntity;
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeListEntity;
+import ilenreste.unpeu.recettesback.entities.recipes.RecipeStepEntity;
+import ilenreste.unpeu.recettesback.entities.recipes.RecipeStepPictureEntity;
 import ilenreste.unpeu.recettesback.entities.users.UserEntity;
 import ilenreste.unpeu.recettesback.repositories.recipes.RecipeListEntriesRepository;
 import ilenreste.unpeu.recettesback.repositories.recipes.RecipeListsRepository;
@@ -83,10 +86,35 @@ class MediaRepositoryTest {
         assertThat(mediaRepository.findPublicById(photo.getId())).as("a list's photo").isEmpty();
         assertThat(mediaRepository.findPublicById(ordinary.getId())).isPresent();
         assertThat(mediaRepository.findPublicById("no-such-media")).isEmpty();
-        assertThat(mediaRepository.findAllPublicById(List.of(photo.getId(), ordinary.getId(), "no-such-media")))
+        assertThat(mediaRepository.findAllVisibleById(
+                List.of(photo.getId(), ordinary.getId(), "no-such-media"), null, false))
                 .extracting(MediaEntity::getId).containsExactly(ordinary.getId());
         // The inherited lookup sees every row, which is why public code must not use it.
         assertThat(mediaRepository.findById(photo.getId())).isPresent();
+    }
+
+    @Test
+    void thePictureOfAStepOfAHiddenRecipe_isFoundForItsAuthorAndAnAdministratorOnly() {
+        MediaEntity picture = fixtures.media();
+        RecipeEntity recipe = fixtures.recipe("Tarte");
+        RecipeStepEntity step = new RecipeStepEntity();
+        step.setRecipe(recipe);
+        step.setInstruction("Etaler la pate");
+        RecipeStepPictureEntity stepPicture = new RecipeStepPictureEntity();
+        stepPicture.setStep(step);
+        stepPicture.setMedia(picture);
+        step.getPictures().add(stepPicture);
+        recipe.getSteps().add(step);
+        recipesRepository.saveAndFlush(recipe);
+        String id = picture.getId();
+        assertThat(mediaRepository.findPublicById(id)).isPresent();
+
+        recipesRepository.hide(recipe.getId(), LATER);
+
+        assertThat(mediaRepository.findPublicById(id)).isEmpty();
+        assertThat(mediaRepository.findVisibleById(id, "someone-else", false)).isEmpty();
+        assertThat(mediaRepository.findVisibleById(id, owner.getId(), false)).isPresent();
+        assertThat(mediaRepository.findVisibleById(id, "an-administrator", true)).isPresent();
     }
 
     @Test

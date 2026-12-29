@@ -1,0 +1,75 @@
+### The recipes, for an administrator
+### Covers: GET /admin/recipes, GET /admin/recipes/{id}, PUT and DELETE /admin/recipes/{id}/hiding,
+###         GET /admin/vocabulary/usage, and what a hidden recipe becomes for the others
+###
+### @adminToken is the token of an administrator, @authorToken that of the member who wrote @recipeId, @memberToken that of
+### another member, and @listId a list of that other member with the recipe in it (recipe-lists.http).
+### See docs/hidden-recipes.md.
+
+@baseUrl = http://localhost:8080
+@adminToken = <a token carrying ADMIN>
+@authorToken = <the token of the author of the recipe>
+@memberToken = <the token of another member>
+@recipeId = <a recipe of the author>
+@listId = <a list of the other member, with the recipe in it>
+
+### 1. Without a token -> 401
+GET {{baseUrl}}/admin/recipes
+
+### 2. As a member -> 403
+GET {{baseUrl}}/admin/recipes
+Authorization: Bearer {{memberToken}}
+
+### 3. Every recipe, the newest first -> 200
+GET {{baseUrl}}/admin/recipes
+Authorization: Bearer {{adminToken}}
+
+### 4. A part of the title or of the author's name, visible ones only, by author -> 200
+GET {{baseUrl}}/admin/recipes?titleOrAuthor=tarte&hidden=false&sortBy=AUTHOR&direction=ASC
+Authorization: Bearer {{adminToken}}
+
+### 5. A sort that does not exist -> 400
+GET {{baseUrl}}/admin/recipes?sortBy=PASSWORD
+Authorization: Bearer {{adminToken}}
+
+### 6. One recipe, and in how many lists it is -> 200
+GET {{baseUrl}}/admin/recipes/{{recipeId}}
+Authorization: Bearer {{adminToken}}
+
+### 7. One that does not exist -> 404
+GET {{baseUrl}}/admin/recipes/no-such-recipe
+Authorization: Bearer {{adminToken}}
+
+### 8. Hide it as a member -> 403
+PUT {{baseUrl}}/admin/recipes/{{recipeId}}/hiding
+Authorization: Bearer {{memberToken}}
+
+### 9. Hide it -> 204. Again -> 204, with the same date
+PUT {{baseUrl}}/admin/recipes/{{recipeId}}/hiding
+Authorization: Bearer {{adminToken}}
+
+### 10. A visitor -> 404
+GET {{baseUrl}}/recipes/{{recipeId}}
+
+### 11. Its author -> 200, with "hiddenAt"
+GET {{baseUrl}}/recipes/{{recipeId}}
+Authorization: Bearer {{authorToken}}
+
+### 12. In the other member's list -> 200, a row with "unavailable": true and nothing but its id
+GET {{baseUrl}}/recipes?listId={{listId}}
+Authorization: Bearer {{memberToken}}
+
+### 13. The other member adds it to a list -> 404
+PUT {{baseUrl}}/lists/{{listId}}/recipes/{{recipeId}}
+Authorization: Bearer {{memberToken}}
+
+### 14. Show it again -> 204. Again -> 204
+DELETE {{baseUrl}}/admin/recipes/{{recipeId}}/hiding
+Authorization: Bearer {{adminToken}}
+
+### 15. The visitor again -> 200, "hiddenAt" is null
+GET {{baseUrl}}/recipes/{{recipeId}}
+
+### 16. How many recipes use each category, tag and unit -> 200
+GET {{baseUrl}}/admin/vocabulary/usage
+Authorization: Bearer {{adminToken}}

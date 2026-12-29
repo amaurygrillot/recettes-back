@@ -205,7 +205,7 @@ of `updatedAt`, a version without an extra query, the orphan sweep — all come 
 row. Option 3 is the honest runner-up, and the one that answers « what if someone forgets a probe? » with « they
 cannot »; it was set aside because it copies a table to avoid three predicates. **The cost of option 1 is paid down
 three ways**: the probes live in `MediaRepository` under names that say what they are (`findPublicById`,
-`findAllPublicById`, and `findOrphans`), the repository's javadoc says that public code must not use the inherited
+`findAllVisibleById`, and `findOrphans`), the repository's javadoc says that public code must not use the inherited
 `findById`/`findAllById`, and every route that takes a media id has a test that sends a list photo's id.
 
 ### Schema
@@ -236,7 +236,7 @@ a list's photo:
 | Where                                              | Lookup                                   | Answer for a list photo's id                               |
 |----------------------------------------------------|------------------------------------------|-------------------------------------------------------------|
 | `GET /media/{id}` (and `?variant=thumbnail`)       | `MediaRepository.findPublicById`         | `404`, the text of an unknown id                            |
-| a recipe's cover pictures and step pictures        | `RecipeService.resolveMedia` → `findAllPublicById` | `400 Unknown coverPictures[].mediaId: <id>` — exactly what an unknown id answers |
+| a recipe's cover pictures and step pictures        | `RecipeService.resolveMedia` → `findAllVisibleById` | `400 Unknown coverPictures[].mediaId: <id>` — exactly what an unknown id answers |
 | an ingredient's icon (`iconMediaId`)               | `IngredientService.resolveIcon` → `findPublicById`  | `400 Unknown iconMediaId: <id>`                             |
 
 The MCP tools call the same services, so they are covered by the same lookups. In each case the answer **is** the
@@ -257,7 +257,8 @@ row by id without the public filter.** Until the audit that followed the merge i
 `MediaRepository`, which a new caller of `findById` has no reason to read. `MediaPrivacyArchitectureTest` fails the build
 if any class other than `MediaService` and `RecipeListCoverService`:
 
-- calls **any method of `MediaRepository` but the two public lookups**, `findPublicById` and `findAllPublicById`;
+- calls **any method of `MediaRepository` but the lookups that ask who may see the row**, `findPublicById`, `findVisibleById` and
+  `findAllVisibleById`;
 - calls `MediaService.open` (the one method that serves a row without asking who is asking);
 - refers to the class object `MediaEntity.class`, which is what `EntityManager.find`, `getReference` and a typed
   `createQuery` need in order to read a row of any id.
@@ -268,10 +269,10 @@ Production code only: the tests of the repository read what they like.
 that were thought of (`findById`, `findAllById`, `getReferenceById`), and the review of it found what a deny-list always
 misses: `existsById` (the most plausible leak: a validator that accepts a list photo's id as a recipe picture because the
 row « exists »), `findAll` in every overload and `count`, the deprecated `getById` and `getOne`, and any query method added
-to `MediaRepository` tomorrow. An allow-list closes all of them by construction, because the rule is « these two, and
+to `MediaRepository` tomorrow. An allow-list closes all of them by construction, because the rule is « these, and
 nothing else » rather than « not these four ». The list is the **real one**: the only calls to `MediaRepository` outside the
 two services are `IngredientService.resolveIcon` (`findPublicById`) and `RecipeService.resolveMedia`
-(`mediaRepository::findAllPublicById`, a method reference, which ArchUnit reads as a call). `save` and `delete` are called
+(`findAllVisibleById`). `save` and `delete` are called
 by `MediaService` alone, and `totalBytesUploadedBy` and `findOrphans` by nobody yet (the quota and the sweep are deferred),
 so none of the four is on the list: the day a class that is not one of the two services needs one, the build says so and
 the person adding it decides, in one line of the test, that it cannot return a list photo's row. Both are safe by
@@ -303,7 +304,7 @@ media tables has to read. javac compiles the method reference to a handle on the
 method (`ListCrudRepository`) and keeps the receiver's type only in the call that builds the lambda, so it looks exactly
 like the `categoriesRepository::findAllById` that `RecipeService` legitimately passes to a helper. That is a pattern this
 code base uses: a new use of `MediaRepository` is something a review has to read. The public lookups are declared on
-`MediaRepository` itself, so `mediaRepository::findAllPublicById` is a different method and is the one reference the rule
+`MediaRepository` itself, so a reference to one of them is a different method, which the rule
 sees and allows. Moving the repository off `JpaRepository` altogether (so that the inherited methods do not exist on it)
 would close the first two gaps by construction, at the price of every test that deletes by id; it was not asked for and is
 not done.
@@ -680,7 +681,7 @@ Added by the review of that hardening (the commit-safety change):
     keys, not the media id.** The hook runs around the work that creates the row, so it does not know the id; `storage_key`
     is unique, and it is also what someone cleaning up needs in order to find the files. The row, if it is there, is found
     by it.
-26. **The guardrail is an allow-list of two methods, not five.** Only `findPublicById` and `findAllPublicById` are called
+26. **The guardrail is an allow-list of the public lookups, not of five methods.** Only those are called
     outside the two services; `save`, `delete` and `totalBytesUploadedBy` are not, so they are not allowed there. The
     class object `MediaEntity.class` is forbidden outside the two services, which covers `EntityManager.find` and
     `getReference` without having to see their arguments.

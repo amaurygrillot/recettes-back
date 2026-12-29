@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * The privacy of a recipe list's photo rests on one convention: <strong>no code path that starts from a request reads a
  * {@code media} row by id without the public filter.</strong> A list's photo is a {@code media} row that nothing marks as
  * private except the list that points at it, so {@code GET /media/{id}}, a recipe's pictures and an ingredient's icon all
- * look rows up through {@code findPublicById} and {@code findAllPublicById}, which leave it out. Everything else the
+ * look rows up through {@code findPublicById} and {@code findAllVisibleById}, which leave it out. Everything else the
  * repository offers sees every row — the inherited {@code findById}, {@code existsById}, {@code findAll}, {@code count}…
  * — and so does {@link MediaService#open}, which serves a row without asking who is asking, and so would an
  * {@code EntityManager} asked for a {@code MediaEntity}.
@@ -63,14 +63,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * that declares the method, {@code ListCrudRepository}, which looks the same as the
  * {@code categoriesRepository::findAllById} that {@code RecipeService} legitimately uses), and a {@code @Query} on
  * <em>another</em> repository that selects {@code MediaEntity} in a JPQL string. A reference to a method declared on
- * {@link MediaRepository} itself is seen, which is why {@code mediaRepository::findAllPublicById} is allowed by name.
+ * {@link MediaRepository} itself is seen, which is why {@code mediaRepository::findPublicById} is allowed by name.
  */
 class MediaPrivacyArchitectureTest {
 
     private static final String PRODUCTION = "ilenreste.unpeu.recettesback";
 
     /** The only methods of {@link MediaRepository} that a class other than the two services may use. */
-    private static final Set<String> PUBLIC_LOOKUPS = Set.of("findPublicById", "findAllPublicById");
+    private static final Set<String> PUBLIC_LOOKUPS = Set.of("findPublicById", "findVisibleById", "findAllVisibleById");
 
     /** « The class is not one of the two services, nor something nested in one of them. » */
     private static final DescribedPredicate<JavaClass> NOT_ONE_OF_THE_TWO_SERVICES =
@@ -87,7 +87,7 @@ class MediaPrivacyArchitectureTest {
             .should(accessTargetWhere(accessTo(MediaRepository.class,
                     "a method of MediaRepository other than " + PUBLIC_LOOKUPS, name -> !PUBLIC_LOOKUPS.contains(name))))
             .because("a list's photo is a media row that only its list makes private: every read of a row by an id "
-                    + "must go through findPublicById or findAllPublicById, or through the list's own service, so "
+                    + "must go through findPublicById, findVisibleById or findAllVisibleById, or through the list's own service, so "
                     + "nothing else of the repository may be reached from anywhere else");
 
     private static final ArchRule NO_ROW_IS_SERVED_WITHOUT_ASKING_WHO_IS_ASKING = noClasses()
@@ -264,7 +264,7 @@ class MediaPrivacyArchitectureTest {
             return repository.findOrphans(Instant.now());
         }
 
-        /** A reference to a method {@link MediaRepository} declares itself: seen, and not one of the two allowed. */
+        /** A reference to a method {@link MediaRepository} declares itself: seen, and not one of the allowed. */
         Object byOrphansReference() {
             Function<Instant, List<MediaEntity>> orphans = repository::findOrphans;
             return orphans;
@@ -297,12 +297,12 @@ class MediaPrivacyArchitectureTest {
         }
 
         Object byPublicIds() {
-            return repository.findAllPublicById(List.of("an-id"));
+            return repository.findAllVisibleById(List.of("an-id"), null, false);
         }
 
         /** The shape of {@code RecipeService.resolveMedia}. */
         Object byPublicIdsReference() {
-            Function<Collection<String>, List<MediaEntity>> lookup = repository::findAllPublicById;
+            Function<Collection<String>, List<MediaEntity>> lookup = ids -> repository.findAllVisibleById(ids, null, false);
             return lookup;
         }
     }

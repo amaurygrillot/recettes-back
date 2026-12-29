@@ -47,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.datasource.hikari.maximum-pool-size=2"})
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({JpaAuditingConfig.class, TimeConfig.class, CurrentUserService.class, RecipeListService.class,
+        RecipeVisibility.class,
         RecipeListMapper.class, ReferenceNameNormalizer.class})
 class RecipeListServiceQueryCountTest {
 

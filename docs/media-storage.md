@@ -380,9 +380,11 @@ table — and differs in **who may read it**: only the list's owner, and only th
 - **How a row is marked.** By being referenced: `recipe_lists.cover_media_id` points at it, once (the column is unique).
   The `media` table itself has no new column.
 - **`GET /media/{id}` refuses it**, because its lookup is `findPublicById`, which excludes any row a list points at. So do
-  the two places that take a media id from a request, through `findAllPublicById` and `findPublicById`: a recipe's cover
+  the two places that take a media id from a request, through `findAllVisibleById` and `findPublicById`: a recipe's cover
   and step pictures, and an ingredient's icon (the MCP tools included, they call the same services). In every case the
   answer is that of an id that does not exist. **Public code never uses the inherited `findById` or `findAllById`.**
+- **The pictures of a hidden recipe** are left out by the same lookups, except for its author and the administrators:
+  [hidden-recipes.md](hidden-recipes.md).
 - **`findOrphans` does not return it.** It has a fourth `NOT EXISTS` probe, on `recipe_lists.cover_media_id`, indexed by
   that column's unique constraint. A photo no list points at is an orphan like any unreferenced row.
 - **The row is born attached.** `MediaService.intake` writes the two files and creates no row; the list's own transaction

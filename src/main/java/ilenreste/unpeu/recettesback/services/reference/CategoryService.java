@@ -87,14 +87,10 @@ public class CategoryService extends AbstractReferenceService<CategoryEntity, Ca
         return AdminActionType.CATEGORY_DELETED;
     }
 
-    @Override
-    protected boolean isUsed(String id) {
-        return recipesRepository.isCategoryUsed(id);
-    }
-
     /**
-     * Refuses a category that still has something under it, and otherwise clears
-     * the edge that would outlive the row.
+     * Refuses a category that still has something under it, and otherwise takes it
+     * off the recipes that have it and clears the edge that would outlive the row.
+     * A recipe may be left with no category: its author picks another one.
      * <p>
      * The refusal is not cosmetic. Deleting a node its children still point at
      * would fail on the foreign key as a raw 500 — or, had that constraint been
@@ -113,6 +109,8 @@ public class CategoryService extends AbstractReferenceService<CategoryEntity, Ca
             throw new ResourceConflictException(
                     "This category still has subcategories. Move or delete them first.");
         }
+        int recipes = recipesRepository.removeCategoryFromAll(category.getId());
+        log.info("Category {} taken off {} recipe(s)", category.getId(), recipes);
         relationsRepository.deleteById(category.getId());
     }
 

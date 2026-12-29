@@ -1,6 +1,7 @@
 package ilenreste.unpeu.recettesback.repositories.recipes;
 
 import ilenreste.unpeu.recettesback.configuration.JpaAuditingConfig;
+import ilenreste.unpeu.recettesback.repositories.recipes.RecipesRepository.UsageCount;
 import ilenreste.unpeu.recettesback.services.users.CurrentUserService;
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeEntity;
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeIngredientEntity;
@@ -39,6 +40,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -183,7 +185,7 @@ class RecipesRepositoryTest {
     private Page<String> usingAll(IngredientEntity... ingredients) {
         List<String> ids = java.util.Arrays.stream(ingredients).map(IngredientEntity::getId).toList();
         return recipesRepository.searchIds(
-                null, null, null, false, List.of(), List.of(), 0, null, ids, ids.size(), null, firstPage());
+                null, null, null, false, List.of(), List.of(), 0, null, ids, ids.size(), null, null, false, false, firstPage());
     }
 
     /** Only the tag filter on, as the service would have set it. */
@@ -193,7 +195,7 @@ class RecipesRepositoryTest {
 
     private Page<String> carryingAllIds(List<String> tagIds) {
         return recipesRepository.searchIds(
-                null, null, null, false, List.of(), tagIds, tagIds.size(), null, List.of(), 0, null, firstPage());
+                null, null, null, false, List.of(), tagIds, tagIds.size(), null, List.of(), 0, null, null, false, false, firstPage());
     }
 
     private PageRequest firstPage() {
@@ -203,7 +205,7 @@ class RecipesRepositoryTest {
     /** Only the category filter on, with the id set the service would have resolved. */
     private Page<String> inCategories(java.util.Collection<String> categoryIds) {
         return recipesRepository.searchIds(null, null, null, true, categoryIds, List.of(), 0, null, List.of(), 0, null,
-                firstPage());
+                null, false, false, firstPage());
     }
 
     /**
@@ -231,7 +233,7 @@ class RecipesRepositoryTest {
         recipe("Soupe", List.of(category("entree")), List.of());
 
         Page<String> page = recipesRepository.searchIds(
-                null, null, null, false, List.of(), List.of(), 0, null, List.of(), 0, null, firstPage());
+                null, null, null, false, List.of(), List.of(), 0, null, List.of(), 0, null, null, false, false, firstPage());
 
         assertThat(page.getTotalElements()).isGreaterThanOrEqualTo(2);
     }
@@ -291,7 +293,7 @@ class RecipesRepositoryTest {
         recipe("Theirs", List.of(category("plat")), List.of());
 
         Page<String> page = recipesRepository.searchIds(
-                null, author.getId(), null, false, List.of(), List.of(), 0, null, List.of(), 0, null, firstPage());
+                null, author.getId(), null, false, List.of(), List.of(), 0, null, List.of(), 0, null, null, false, false, firstPage());
 
         assertThat(page.getContent()).containsExactly(mine.getId());
     }
@@ -306,7 +308,7 @@ class RecipesRepositoryTest {
         recipe("Soupe a l'oignon", List.of(category("entree")), List.of());
 
         Page<String> page = recipesRepository.searchIds(
-                fragment, null, null, false, List.of(), List.of(), 0, null, List.of(), 0, null, firstPage());
+                fragment, null, null, false, List.of(), List.of(), 0, null, List.of(), 0, null, null, false, false, firstPage());
 
         assertThat(page.getContent()).containsExactly(tarte.getId());
     }
@@ -321,7 +323,7 @@ class RecipesRepositoryTest {
 
         Page<String> page = recipesRepository.searchIds(
                 "tarte", author.getId(), null, true, List.of(dessert.getId()), List.of(rapide.getId()), 1, null,
-                List.of(), 0, null, firstPage());
+                List.of(), 0, null, null, false, false, firstPage());
 
         assertThat(page.getContent()).containsExactly(wanted.getId());
     }
@@ -334,7 +336,7 @@ class RecipesRepositoryTest {
 
         Page<String> page = recipesRepository.searchIds(
                 null, null, null, false, List.of(), List.of(), 0, rapide.getNormalizedName(), List.of(), 0, null,
-                firstPage());
+                null, false, false, firstPage());
 
         assertThat(page.getContent()).containsExactly(soupe.getId());
     }
@@ -347,7 +349,7 @@ class RecipesRepositoryTest {
 
         Page<String> page = recipesRepository.searchIds(
                 null, null, author.getUsername().toUpperCase(java.util.Locale.ROOT), false, List.of(),
-                List.of(), 0, null, List.of(), 0, null, firstPage());
+                List.of(), 0, null, List.of(), 0, null, null, false, false, firstPage());
 
         assertThat(page.getContent()).contains(mine.getId());
     }
@@ -400,7 +402,7 @@ class RecipesRepositoryTest {
 
         Page<String> page = recipesRepository.searchIds(
                 null, null, null, false, List.of(), List.of(), 0, null, List.of("no-such-ingredient"), 1, null,
-                firstPage());
+                null, false, false, firstPage());
 
         assertThat(page.getTotalElements()).isZero();
     }
@@ -413,7 +415,7 @@ class RecipesRepositoryTest {
 
         Page<String> page = recipesRepository.searchIds(
                 "tarte", null, null, false, List.of(), List.of(), 0, null, List.of(pommes.getId()), 1, null,
-                firstPage());
+                null, false, false, firstPage());
 
         assertThat(page.getContent()).containsExactly(tarte.getId());
     }
@@ -473,7 +475,7 @@ class RecipesRepositoryTest {
 
         Page<String> page = recipesRepository.searchIds(
                 null, null, null, false, List.of("no-such-category"), List.of(), 0, null, List.of(), 0, null,
-                firstPage());
+                null, false, false, firstPage());
 
         assertThat(page.getContent()).contains(tarte.getId());
     }
@@ -490,7 +492,7 @@ class RecipesRepositoryTest {
         RecipeEntity a = recipe(prefix + "-A", List.of(dessert), List.of());
 
         Page<String> page = recipesRepository.searchIds(prefix, null, null, false, List.of(), List.of(), 0, null,
-                List.of(), 0, null, PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "title")));
+                List.of(), 0, null, null, false, false, PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "title")));
 
         assertThat(page.getContent()).containsExactly(a.getId(), b.getId());
     }
@@ -514,9 +516,9 @@ class RecipesRepositoryTest {
     void findsTheAuthorIdWithoutLoadingTheRecipe() {
         RecipeEntity recipe = recipe("Tarte", List.of(category("dessert")), List.of());
 
-        assertThat(recipesRepository.findAuthorIdById(recipe.getId())).contains(author.getId());
+        assertThat(recipesRepository.findVisibleAuthorId(recipe.getId(), null, false)).contains(author.getId());
         // Empty is the 404; a mismatch is the 403.
-        assertThat(recipesRepository.findAuthorIdById("no-such-recipe")).isEmpty();
+        assertThat(recipesRepository.findVisibleAuthorId("no-such-recipe", null, false)).isEmpty();
     }
 
     @Test
@@ -532,17 +534,27 @@ class RecipesRepositoryTest {
     }
 
     @Test
-    void reportsWhetherACategoryOrTagIsStillUsed() {
+    void countsTheRecipesOfACategoryAndOfATag_andTakesThemOff() {
         CategoryEntity used = category("dessert");
         CategoryEntity unused = category("boisson");
         TagEntity usedTag = tag("rapide");
         TagEntity unusedTag = tag("noel");
         recipe("Tarte", List.of(used), List.of(usedTag));
+        recipe("Flan", List.of(used), List.of());
 
-        assertThat(recipesRepository.isCategoryUsed(used.getId())).isTrue();
-        assertThat(recipesRepository.isCategoryUsed(unused.getId())).isFalse();
-        assertThat(recipesRepository.isTagUsed(usedTag.getId())).isTrue();
-        assertThat(recipesRepository.isTagUsed(unusedTag.getId())).isFalse();
+        assertThat(countOf(recipesRepository.countByCategory(), used.getId())).contains(2L);
+        assertThat(countOf(recipesRepository.countByCategory(), unused.getId())).isEmpty();
+        assertThat(countOf(recipesRepository.countByTag(), usedTag.getId())).contains(1L);
+        assertThat(countOf(recipesRepository.countByTag(), unusedTag.getId())).isEmpty();
+
+        assertThat(recipesRepository.removeCategoryFromAll(used.getId())).isEqualTo(2);
+        assertThat(recipesRepository.removeTagFromAll(usedTag.getId())).isEqualTo(1);
+        assertThat(countOf(recipesRepository.countByCategory(), used.getId())).isEmpty();
+        assertThat(countOf(recipesRepository.countByTag(), usedTag.getId())).isEmpty();
+    }
+
+    private static Optional<Long> countOf(List<UsageCount> counts, String id) {
+        return counts.stream().filter(count -> count.getId().equals(id)).map(UsageCount::getRecipeCount).findFirst();
     }
 
     @Test
@@ -566,6 +578,8 @@ class RecipesRepositoryTest {
         recipe.getIngredientGroups().add(group);
         recipesRepository.saveAndFlush(recipe);
 
+        assertThat(countOf(recipesRepository.countByUnit(), gramme.getId())).contains(1L);
+        assertThat(countOf(recipesRepository.countByUnit(), pincee.getId())).isEmpty();
         assertThat(recipesRepository.isIngredientUsed(farine.getId())).isTrue();
         assertThat(recipesRepository.isIngredientUsed(safran.getId())).isFalse();
         assertThat(recipesRepository.isUnitUsed(gramme.getId())).isTrue();
@@ -612,7 +626,7 @@ class RecipesRepositoryTest {
     private Page<String> inList(RecipeListEntity list, Sort sort, int page, int size) {
         return recipesRepository.searchIds(
                 null, null, null, false, List.of(), List.of(), 0, null, List.of(), 0, list.getId(),
-                PageRequest.of(page, size, sort));
+                null, false, false, PageRequest.of(page, size, sort));
     }
 
     private Page<String> inList(RecipeListEntity list) {
@@ -682,7 +696,7 @@ class RecipesRepositoryTest {
         fixtures.put(list, steak, NOON);
 
         Page<String> page = recipesRepository.searchIds(null, null, null, false, List.of(),
-                List.of(vegetarien.getId()), 1, null, List.of(), 0, list.getId(), firstPage());
+                List.of(vegetarien.getId()), 1, null, List.of(), 0, list.getId(), null, false, false, firstPage());
 
         assertThat(page.getContent()).containsExactly(soupe.getId());
         assertThat(page.getContent()).doesNotContain(vegetarianButNotInTheList.getId(), steak.getId());
@@ -787,7 +801,7 @@ class RecipesRepositoryTest {
         fixtures.put(list, inAList, NOON);
 
         Page<String> page = recipesRepository.searchIds(
-                null, null, null, false, List.of(), List.of(), 0, null, List.of(), 0, null, firstPage());
+                null, null, null, false, List.of(), List.of(), 0, null, List.of(), 0, null, null, false, false, firstPage());
 
         assertThat(page.getContent()).contains(inAList.getId(), inNoList.getId());
     }

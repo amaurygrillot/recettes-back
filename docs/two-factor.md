@@ -103,6 +103,8 @@ precisely someone sitting at an open session.
 Missing, the answer is 403 `two-factor-code-required`: the client asks for one and sends the request again. That leaves
 no line in the journal, because nothing was attempted. A wrong code does ([admin-actions.md](admin-actions.md)).
 
+Hiding a recipe takes none: it is undone in one click ([hidden-recipes.md](hidden-recipes.md)).
+
 To add one: take an `AdminProof` in the service method and call `DangerousActionGuard.requireAlways` inside
 `AdminActionJournal.run`. `require`, which lets an administrator without a second factor through, is only for what they
 could already do before there was one.

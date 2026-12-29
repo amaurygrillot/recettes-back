@@ -27,6 +27,9 @@ public enum AdminActionType {
     /** Another member's recipe: what an administrator does to their own is not administration. */
     RECIPE_UPDATED(AdminActionTargetType.RECIPE),
     RECIPE_DELETED(AdminActionTargetType.RECIPE),
+    /** Only an administrator hides a recipe, so their own counts here too. */
+    RECIPE_HIDDEN(AdminActionTargetType.RECIPE),
+    RECIPE_SHOWN(AdminActionTargetType.RECIPE),
 
     CATEGORY_CREATED(AdminActionTargetType.CATEGORY),
     CATEGORY_UPDATED(AdminActionTargetType.CATEGORY),

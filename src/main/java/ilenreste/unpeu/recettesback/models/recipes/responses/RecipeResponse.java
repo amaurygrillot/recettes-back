@@ -25,6 +25,9 @@ import java.util.List;
  * <p>
  * {@code recipeYield} is null too when the author did not say how much the recipe makes. It is only here: the listing
  * row, {@link RecipeSummaryResponse}, does not carry it.
+ * <p>
+ * {@code hiddenAt} is when an administrator hid the recipe, null otherwise: only its author and the administrators read
+ * a hidden one.
  */
 public record RecipeResponse(
         String id,
@@ -40,6 +43,7 @@ public record RecipeResponse(
         List<RecipeIngredientGroupResponse> ingredientGroups,
         List<RecipeStepResponse> steps,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        Instant hiddenAt
 ) {
 }

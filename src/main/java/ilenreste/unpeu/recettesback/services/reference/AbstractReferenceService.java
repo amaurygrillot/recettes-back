@@ -92,8 +92,14 @@ public abstract class AbstractReferenceService<T extends ReferenceEntity, R> {
     /** How {@link #delete} is named in the journal of administrators' actions. */
     protected abstract AdminActionType deletionType();
 
-    /** Whether any recipe still references the row with this id. */
-    protected abstract boolean isUsed(String id);
+    /**
+     * Whether a recipe that uses this row could not do without it, which refuses its deletion: a quantity means nothing
+     * without its unit, or without its ingredient. A category or a tag is only taken off its recipes, in
+     * {@link #beforeDelete}.
+     */
+    protected boolean isNeededByRecipes(String id) {
+        return false;
+    }
 
     /**
      * Maps one row to its response record. The subclass's only remaining say in
@@ -222,8 +228,8 @@ public abstract class AbstractReferenceService<T extends ReferenceEntity, R> {
      * never existed, which tells the caller their state is in sync with ours when
      * it is not.
      * <p>
-     * Never a cascade. Silently gutting other people's recipes because an admin
-     * tidied the tag list is not an acceptable side effect of a DELETE.
+     * Never a cascade through a recipe's text: an ingredient line stays whole. A category or a tag does come off the
+     * recipes that have it, and the administrator is told how many before confirming ({@code VocabularyUsageService}).
      *
      * <h2>{@code @Transactional} is load-bearing here, not decorative</h2>
      * This method issues four statements, and {@link #beforeDelete} may add more.
@@ -233,7 +239,7 @@ public abstract class AbstractReferenceService<T extends ReferenceEntity, R> {
      * {@code CategoryService.beforeDelete} deletes the row's {@code
      * categories_relation} edge, and if the delete below then fails — a
      * concurrent {@code POST /recipes} files a recipe under this category
-     * between {@link #isUsed} and here, so the join-table foreign key refuses —
+     * between {@link #beforeDelete} and here, so the join-table foreign key refuses —
      * the edge is already committed gone while the category survives. That
      * leaves a category with no relation row, which
      * {@code CategoryRelationsRepository} documents as "unambiguously a bug":
@@ -246,18 +252,17 @@ public abstract class AbstractReferenceService<T extends ReferenceEntity, R> {
      * is exactly why the gap was easy to miss.
      *
      * @throws ResourceNotFoundException if the id names nothing
-     * @throws ResourceConflictException if a recipe still references the row, in
-     *                                   which case nothing is deleted
+     * @throws ResourceConflictException if a recipe needs the row, in which case nothing is deleted
      */
     @Transactional
     public void delete(String id) {
         T entity = findById(id);
-        journal.run(AdminAction.onNamed(deletionType(), id, entity.getName()), () -> deleteUnused(entity));
+        journal.run(AdminAction.onNamed(deletionType(), id, entity.getName()), () -> deleteIfNotNeeded(entity));
     }
 
-    private void deleteUnused(T entity) {
+    private void deleteIfNotNeeded(T entity) {
         String id = entity.getId();
-        if (isUsed(id)) {
+        if (isNeededByRecipes(id)) {
             log.info("Refusing to delete {} {}: still referenced by at least one recipe",
                     resourceName(), id);
             throw new ResourceConflictException(

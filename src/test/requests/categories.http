@@ -397,16 +397,15 @@ Authorization: Bearer {{adminToken}}
     });
 %}
 
-### 26. Delete a category a recipe still uses -> 409 Conflict
+### 26. Delete a category a recipe still uses -> 204, and the recipe loses it
 ### Needs a recipe first: run recipes.http through creating one, then put its category id below.
-### Never a cascade - an admin tidying the category list must not silently gut other people's
-### recipes. Same status as #21, different cause.
+### How many recipes will lose it: GET /admin/vocabulary/usage, in admin-recipes.http.
 @usedCategoryId = paste-a-category-id-that-a-recipe-references
 DELETE {{baseUrl}}/categories/{{usedCategoryId}}
 Authorization: Bearer {{adminToken}}
 
 > {%
-    client.test("Returns 409, and the category survives", function () {
-        client.assert(response.status === 409, "Expected 409 but got " + response.status);
+    client.test("Returns 204", function () {
+        client.assert(response.status === 204, "Expected 204 but got " + response.status);
     });
 %}

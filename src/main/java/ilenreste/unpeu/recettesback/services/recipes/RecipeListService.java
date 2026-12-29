@@ -17,7 +17,6 @@ import ilenreste.unpeu.recettesback.repositories.recipes.RecipeListEntriesReposi
 import ilenreste.unpeu.recettesback.repositories.recipes.RecipeListEntriesRepository.EntryCount;
 import ilenreste.unpeu.recettesback.repositories.recipes.RecipeListEntriesRepository.ListCover;
 import ilenreste.unpeu.recettesback.repositories.recipes.RecipeListsRepository;
-import ilenreste.unpeu.recettesback.repositories.recipes.RecipesRepository;
 import ilenreste.unpeu.recettesback.repositories.users.UsersRepository;
 import ilenreste.unpeu.recettesback.services.reference.ReferenceNameNormalizer;
 import ilenreste.unpeu.recettesback.services.users.CurrentUserService;
@@ -76,7 +75,7 @@ public class RecipeListService {
 
     private final RecipeListsRepository listsRepository;
     private final RecipeListEntriesRepository entriesRepository;
-    private final RecipesRepository recipesRepository;
+    private final RecipeVisibility recipeVisibility;
     private final UsersRepository usersRepository;
     private final CurrentUserService currentUserService;
     private final ReferenceNameNormalizer normalizer;
@@ -86,7 +85,7 @@ public class RecipeListService {
     private final EntityManager entityManager;
 
     public RecipeListService(RecipeListsRepository listsRepository, RecipeListEntriesRepository entriesRepository,
-                             RecipesRepository recipesRepository, UsersRepository usersRepository,
+                             RecipeVisibility recipeVisibility, UsersRepository usersRepository,
                              CurrentUserService currentUserService, ReferenceNameNormalizer normalizer,
                              RecipeListMapper mapper, Clock clock, MediaService mediaService,
                              EntityManager entityManager) {
@@ -94,7 +93,7 @@ public class RecipeListService {
         this.entityManager = entityManager;
         this.listsRepository = listsRepository;
         this.entriesRepository = entriesRepository;
-        this.recipesRepository = recipesRepository;
+        this.recipeVisibility = recipeVisibility;
         this.usersRepository = usersRepository;
         this.currentUserService = currentUserService;
         this.normalizer = normalizer;
@@ -114,7 +113,7 @@ public class RecipeListService {
         String ownerId = callerId();
         String recipeId = StringUtils.hasText(containing) ? containing : null;
         if (recipeId != null) {
-            requireRecipe(recipeId);
+            recipeVisibility.requireVisible(recipeId);
         }
         List<RecipeListEntity> lists = listsRepository.findByOwnerIdOrderByNormalizedNameAscNameAsc(ownerId);
         Set<String> holding = recipeId == null ? null : entriesRepository.findListIdsHolding(recipeId, ownerId);
@@ -288,7 +287,7 @@ public class RecipeListService {
     @Transactional
     public void addRecipe(String listId, String recipeId) {
         ownedList(listId);
-        requireRecipe(recipeId);
+        recipeVisibility.requireVisible(recipeId);
         // Counted first and the existence asked only for a full list: the common add costs one query, not two.
         boolean full = entriesRepository.countByListId(listId) >= MAX_RECIPES_PER_LIST;
         if (full && !entriesRepository.existsById(new RecipeListEntryId(listId, recipeId))) {
@@ -407,12 +406,6 @@ public class RecipeListService {
                 new AuthenticationCredentialsNotFoundException("Sign in to use recipe lists."));
     }
 
-    private void requireRecipe(String recipeId) {
-        if (!recipesRepository.existsById(recipeId)) {
-            throw ResourceNotFoundException.of("recipe", recipeId);
-        }
-    }
-
     /** The friendly half of the unique constraint; the constraint is what holds when two requests race. */
     private void requireNameFree(String ownerId, String normalizedName, String ownListId) {
         listsRepository.findByOwnerIdAndNormalizedName(ownerId, normalizedName)
@@ -443,7 +436,8 @@ public class RecipeListService {
         List<String> ids = lists.stream().map(RecipeListEntity::getId).toList();
         Map<String, Long> counts = entriesRepository.countEntriesOf(ids).stream()
                 .collect(Collectors.toMap(EntryCount::getListId, EntryCount::getRecipeCount));
-        Map<String, List<String>> covers = entriesRepository.findCovers(ids, COVER_MOSAIC_SIZE).stream()
+        Map<String, List<String>> covers = entriesRepository.findCovers(ids, COVER_MOSAIC_SIZE,
+                        recipeVisibility.viewerId(), recipeVisibility.seesHidden()).stream()
                 .collect(Collectors.groupingBy(ListCover::getListId,
                         Collectors.mapping(ListCover::getMediaId, Collectors.toList())));
         return lists.stream()
