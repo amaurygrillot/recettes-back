@@ -2,8 +2,8 @@ package ilenreste.unpeu.recettesback.services.users;
 
 import ilenreste.unpeu.recettesback.exceptions.RateLimitExceededException;
 import ilenreste.unpeu.recettesback.exceptions.RetryableException;
-import ilenreste.unpeu.recettesback.properties.AuthRateLimitProperties;
 import ilenreste.unpeu.recettesback.properties.AuthRateLimitProperties.Allowance;
+import ilenreste.unpeu.recettesback.properties.AuthRateLimitProperties;
 import ilenreste.unpeu.recettesback.ratelimit.SlidingWindowLimiter;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.stereotype.Component;
@@ -46,6 +46,8 @@ public class AuthenticationRateLimiter {
     private final SlidingWindowLimiter resetRequestsPerAddress;
     private final SlidingWindowLimiter resetRequestsPerEmail;
     private final SlidingWindowLimiter resetApplications;
+    private final SlidingWindowLimiter codeFailures;
+    private final SlidingWindowLimiter dailyCodeFailures;
 
     public AuthenticationRateLimiter(AuthRateLimitProperties properties, ClientAddressResolver clientAddress,
                                      Clock clock) {
@@ -56,6 +58,8 @@ public class AuthenticationRateLimiter {
         this.resetRequestsPerAddress = limiter(properties.resetRequestsPerAddress(), clock);
         this.resetRequestsPerEmail = limiter(properties.resetRequestsPerEmail(), clock);
         this.resetApplications = limiter(properties.resetApplicationsPerAddress(), clock);
+        this.codeFailures = limiter(properties.codeFailuresPerAccount(), clock);
+        this.dailyCodeFailures = limiter(properties.dailyCodeFailuresPerAccount(), clock);
     }
 
     /**
@@ -103,6 +107,26 @@ public class AuthenticationRateLimiter {
     public void requireResetApplicationPermit() {
         String address = clientAddress.currentAddress();
         refuseIfWaiting(resetApplications.tryAcquire(address), "password reset", "password resets", address);
+    }
+
+    /**
+     * Before a second-factor code is checked. Per account and not per address, unlike the password: only someone who
+     * already has the password, or an open session, gets this far, so nobody else can use it to lock a member out.
+     */
+    public void requireCodePermit(String userId) {
+        String address = clientAddress.currentAddress();
+        refuseIfWaiting(codeFailures.waitFor(userId), "code", "wrong codes", address);
+        refuseIfWaiting(dailyCodeFailures.waitFor(userId), "code", "wrong codes in a day", address);
+    }
+
+    public void recordCodeFailure(String userId) {
+        codeFailures.record(userId);
+        dailyCodeFailures.record(userId);
+    }
+
+    /** The day's count stays: the member's own logins must not give a guesser a new allowance each time. */
+    public void recordCodeSuccess(String userId) {
+        codeFailures.forget(userId);
     }
 
     private static SlidingWindowLimiter limiter(Allowance allowance, Clock clock) {

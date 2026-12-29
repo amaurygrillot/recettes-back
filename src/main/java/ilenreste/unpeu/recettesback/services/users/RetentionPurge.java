@@ -24,15 +24,18 @@ public class RetentionPurge {
     private final RegistrationService registrationService;
     private final PasswordResetTokenService passwordResetTokenService;
     private final AdminActionService adminActionService;
+    private final AdminSpace adminSpace;
     private final RetentionProperties properties;
     private final Clock clock;
 
     public RetentionPurge(RegistrationService registrationService,
                           PasswordResetTokenService passwordResetTokenService,
-                          AdminActionService adminActionService, RetentionProperties properties, Clock clock) {
+                          AdminActionService adminActionService, AdminSpace adminSpace,
+                          RetentionProperties properties, Clock clock) {
         this.registrationService = registrationService;
         this.passwordResetTokenService = passwordResetTokenService;
         this.adminActionService = adminActionService;
+        this.adminSpace = adminSpace;
         this.properties = properties;
         this.clock = clock;
     }
@@ -57,5 +60,12 @@ public class RetentionPurge {
     public void purgeOldAdminActions() {
         log.debug("Administrators' actions purge starting");
         adminActionService.purgeOlderThan(clock.instant().minus(properties.adminActions()));
+    }
+
+    @Scheduled(fixedDelayString = "${app.retention.purge-interval}",
+            initialDelayString = "${app.retention.purge-interval}")
+    public void purgeClosedAdminSessions() {
+        log.debug("Administration sessions purge starting");
+        adminSpace.purgeClosed();
     }
 }

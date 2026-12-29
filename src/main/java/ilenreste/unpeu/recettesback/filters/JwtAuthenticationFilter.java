@@ -1,5 +1,7 @@
 package ilenreste.unpeu.recettesback.filters;
 
+import ilenreste.unpeu.recettesback.services.users.TokenIssuer;
+import ilenreste.unpeu.recettesback.services.users.TokenPurpose;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -9,6 +11,7 @@ import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
@@ -81,6 +84,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     .matcher(HttpMethod.PUT, "/users/reinit-password")
     );
 
+    /** The one place a {@link TokenPurpose#TWO_FACTOR_SETUP} token works. */
+    private static final RequestMatcher TWO_FACTOR_SETUP_ENDPOINTS =
+            PathPatternRequestMatcher.withDefaults().matcher("/users/two-factor/setup/**");
+
     private final JwtDecoder jwtDecoder;
 
     /**
@@ -117,6 +124,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         try {
             Jwt jwt = jwtDecoder.decode(authHeader.substring(BEARER_PREFIX.length()));
+            requireLogin(jwt, request);
             SecurityContextHolder.getContext().setAuthentication(toAuthentication(jwt));
         } catch (JwtException jwtException) {
             if (isCredentialEndpoint(request)) {
@@ -141,6 +149,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    /**
+     * A token of a login that is not finished is no login: refused like a broken one, except for the setup of a second
+     * factor on the routes of that setup. See docs/two-factor.md.
+     */
+    private static void requireLogin(Jwt jwt, HttpServletRequest request) {
+        String purpose = jwt.getClaimAsString(TokenIssuer.PURPOSE_CLAIM);
+        boolean settingUp = TokenPurpose.TWO_FACTOR_SETUP.name().equals(purpose)
+                && TWO_FACTOR_SETUP_ENDPOINTS.matches(request);
+        if (purpose != null && !settingUp) {
+            throw new BadJwtException("Not a login token");
+        }
     }
 
     private boolean isCredentialEndpoint(HttpServletRequest request) {

@@ -28,6 +28,7 @@ reset e-mails to any address — which ruins the reputation of `mijotine.fr` wit
 | Reset e-mail requested      | client address                    | 3 / 1 h        | the site used as a mail cannon                        |
 | Reset e-mail requested      | e-mail address typed              | 1 / 5 min      | one mailbox flooded from many addresses               |
 | Reset applied               | client address                    | 10 / 1 h       | guessing reset tokens                                 |
+| Second-factor code, wrong   | account                           | 5 / 5 min, and 20 / 1 day | guessing six digits                        |
 
 All are configuration (`app.auth-rate-limit.*` in `application.properties`, overridable by environment variable).
 
@@ -46,6 +47,11 @@ All are configuration (`app.auth-rate-limit.*` in `application.properties`, over
 3. **A refusal costs nothing and reveals nothing.** Every check runs before the password hash is computed, the account
    is looked up, the token is checked or the e-mail is sent. In particular a caller over the login limit gets `429` for
    the right password as for a wrong one: otherwise the limit would still let it find the password, only more slowly.
+
+The second factor's codes are the exception to the first rule: they are counted **per account**, from anywhere. Only
+someone who already has the password, or an open session, gets to try one, so nobody else can lock a member out, and a
+guesser spread over many addresses is stopped too. An accepted code forgets the 5 minutes, not the day.
+See [two-factor.md](two-factor.md).
 
 A successful login forgets the failures of that username from that address. A refused request is never counted, so
 retrying too early does not push the wait further out. Only requests that pass validation reach the limits: a `400`

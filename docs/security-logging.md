@@ -9,7 +9,12 @@ trace per request.
 
 | Event | Level | Where | What the line carries |
 |---|---|---|---|
-| Login succeeded | `info` | `LoginService` | user id, client address |
+| Password accepted (a code may still be asked for) | `info` | `LoginService` | user id, client address |
+| Login succeeded, a token was given | `info` | `SignInService` | user id, client address |
+| Login refused at the code, or first step too old | `info` | `SignInService` | user id when known, client address, reason |
+| Second-factor code refused, recovery code used | `warn` | `TwoFactorVerifier` | user id, codes left |
+| Second factor set up, turned off, recovery codes renewed | `warn` | `TwoFactorSetupService`, `TwoFactorService` | user id |
+| Administration opened, or found closed | `info` | `AdminSpace` | user id |
 | Login refused (wrong password, unknown user, disabled) | `info` | `LoginService`, and `warn` in `ProblemDetailErrorResponder` | client address, exception type |
 | Login refused, account waiting for approval | `info` | `LoginService` | user id |
 | Login, registration or reset refused by a rate limit | `warn` | `AuthenticationRateLimiter` | client address, what was counted |
@@ -20,7 +25,7 @@ trace per request.
 | Access denied (authenticated, not allowed) | `warn` | `ProblemDetailErrorResponder` | method, path, user id, client address |
 | Undecodable bearer token | `info` | `JwtAuthenticationFilter` | method, path, client address, exception type |
 
-**Never in a line**: a password or its hash, a token (JWT, reset link), an e-mail address, a username, a first or last
+**Never in a line**: a password or its hash, a token (JWT, reset link), a second-factor code or secret, an e-mail address, a username, a first or last
 name. An account is named by its id ([data-retention.md](data-retention.md#logs), which the privacy page promises).
 That is why a refused login does not log the username typed: it is sometimes the password, typed in the wrong field.
 The client address is the one Tomcat resolved from `X-Forwarded-For` behind the trusted proxies

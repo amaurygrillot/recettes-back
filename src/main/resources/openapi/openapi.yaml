@@ -60,6 +60,10 @@ tags:
     description: >-
       New accounts waiting for an administrator's approval. A registered account cannot log in until it is approved;
       admin-only. See docs/account-approval.md.
+  - name: Two factor
+    description: The second factor of the caller's own account. See docs/two-factor.md.
+  - name: Admin session
+    description: Opening the administration again after it closed. See docs/two-factor.md.
   - name: Admin actions
     description: The journal of what administrators do, read-only and admin-only. See docs/admin-actions.md.
   - name: Recipes
@@ -119,8 +123,12 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           description: >-
-            The username and password are right, but an administrator has not approved the account yet. The problem's
-            `type` is `urn:recettes:problem:account-pending-approval`. Only told to whoever knows the password, so it
+            The username and password are right, and are not enough. The problem's `type` says why:
+            `urn:recettes:problem:account-pending-approval` (an administrator has not approved the account yet),
+            `urn:recettes:problem:two-factor-required` (send a code to `POST /auth/login/code`) or
+            `urn:recettes:problem:two-factor-setup-required` (an administrator must set up their second factor
+            first). The last two carry a `twoFactorToken`, valid 15 minutes: the one to send with the code, or
+            the bearer token for `/users/two-factor/setup`. Only told to whoever knows the password, so it
             reveals nothing about which accounts exist.
           content:
             application/problem+json:
@@ -131,6 +139,53 @@ paths:
             Too many failed logins for this username from this address (5 in 15 minutes), or too many attempts from this
             address (10 a minute). Answered before the password is checked, so it says nothing about whether the
             password, or the account, was right. Counted the same for a username nobody holds.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /auth/login/code:
+    post:
+      tags: [Authentication]
+      operationId: loginWithCode
+      summary: Finish a login with a code
+      description: >-
+        The second step for an account protected by a second factor: the `twoFactorToken` that `POST
+        /auth/login` answered with its 403, and the 6 digits of the authenticator application or a recovery
+        code, which then no longer works. Answers the token as `POST /auth/login` does. For an administrator, it
+        also opens the administration. See docs/two-factor.md.
+      security: []
+      requestBody:
+        required: true
+        x-codegen-request-body-name: request
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginCodeRequest'
+      responses:
+        '200':
+          description: The signed token.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: >-
+            The code is wrong or was already used (`type` `urn:recettes:problem:two-factor-code-invalid`), or
+            more than 15 minutes have passed since the password
+            (`urn:recettes:problem:two-factor-login-expired`): start again from `POST /auth/login`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '429':
+          description: >-
+            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
           headers:
             Retry-After:
               $ref: '#/components/headers/RetryAfter'
@@ -290,6 +345,349 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  # -------------------------------------------------------------------------------------------------- two factor
+  /users/two-factor:
+    get:
+      tags: [Two factor]
+      operationId: getTwoFactor
+      summary: Read my second factor
+      description: >-
+        Whether the caller's account is protected by a second factor, since when, and how many recovery codes
+        are left.
+      security:
+        - bearerAuth: []
+      x-required-role: USER
+      responses:
+        '200':
+          description: The caller's second factor.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorStatusResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /users/two-factor/setup:
+    post:
+      tags: [Two factor]
+      operationId: startTwoFactorSetup
+      summary: Set up a phone, step 1
+      description: >-
+        Answers the secret to scan or type. **Nothing is stored or changed before step 3**, so leaving in the
+        middle leaves the account as it was. Also how to change phones. What proves the caller may do it: a code
+        (or a recovery code) when a second factor is active, their current password otherwise, and nothing when
+        the token is the one `POST /auth/login` gave an administrator to do just this.
+      security:
+        - bearerAuth: []
+      x-required-role: USER
+      requestBody:
+        required: true
+        x-codegen-request-body-name: request
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartTwoFactorSetupRequest'
+      responses:
+        '200':
+          description: What to put in the phone.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorSetupResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >-
+            The password is missing or wrong, or the code is (`type`
+            `urn:recettes:problem:two-factor-code-invalid`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '429':
+          description: >-
+            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: >-
+            The server has no encryption key (`type` `urn:recettes:problem:two-factor-unavailable`). Not
+            momentary, so without `Retry-After`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /users/two-factor/setup/verification:
+    post:
+      tags: [Two factor]
+      operationId: verifyTwoFactorSetup
+      summary: Set up a phone, step 2
+      description: >-
+        The phone's first code. Answers the ten recovery codes, shown this once, and the `setupToken` step 3
+        needs. Still nothing is active.
+      security:
+        - bearerAuth: []
+      x-required-role: USER
+      requestBody:
+        required: true
+        x-codegen-request-body-name: request
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyTwoFactorSetupRequest'
+      responses:
+        '200':
+          description: The recovery codes to put away.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorSetupVerifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >-
+            The code is wrong (`type` `urn:recettes:problem:two-factor-code-invalid`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: >-
+            The setup is more than 15 minutes old, or another one was completed since (`type`
+            `urn:recettes:problem:two-factor-setup-expired`): start again with a new QR code.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: >-
+            The server has no encryption key (`type` `urn:recettes:problem:two-factor-unavailable`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /users/two-factor/setup/completion:
+    post:
+      tags: [Two factor]
+      operationId: completeTwoFactorSetup
+      summary: Set up a phone, step 3
+      description: >-
+        The recovery codes are put away: the second factor is active, a phone it replaces stops working, and an
+        e-mail says so. Answers a new token, to use instead of the caller's; for an administrator it comes with
+        the administration open. Other devices stay logged in.
+      security:
+        - bearerAuth: []
+      x-required-role: USER
+      requestBody:
+        required: true
+        x-codegen-request-body-name: request
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteTwoFactorSetupRequest'
+      responses:
+        '200':
+          description: Active. The token to use from now on.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessTokenResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: >-
+            The setup is more than 15 minutes old, or another one was completed since (`type`
+            `urn:recettes:problem:two-factor-setup-expired`): start again with a new QR code. Also when step 2
+            was skipped.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: >-
+            The server has no encryption key (`type` `urn:recettes:problem:two-factor-unavailable`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /users/two-factor/recovery-codes:
+    post:
+      tags: [Two factor]
+      operationId: renewRecoveryCodes
+      summary: Get new recovery codes
+      description: >-
+        Ten new recovery codes, shown this once. The previous ones stop working. Needs a code, or a recovery
+        code.
+      security:
+        - bearerAuth: []
+      x-required-role: USER
+      requestBody:
+        required: true
+        x-codegen-request-body-name: request
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorCodeRequest'
+      responses:
+        '200':
+          description: The new codes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecoveryCodesResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >-
+            The code is wrong or was already used (`type` `urn:recettes:problem:two-factor-code-invalid`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: >-
+            No second factor is active (`type` `urn:recettes:problem:two-factor-not-active`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '429':
+          description: >-
+            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /users/two-factor/disable:
+    post:
+      tags: [Two factor]
+      operationId: disableTwoFactor
+      summary: Turn off my second factor
+      description: >-
+        The password is enough to log in again, the recovery codes stop working, and an e-mail says so. Needs a
+        code, or a recovery code. An administrator cannot.
+      security:
+        - bearerAuth: []
+      x-required-role: USER
+      requestBody:
+        required: true
+        x-codegen-request-body-name: request
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorCodeRequest'
+      responses:
+        '204':
+          description: Turned off.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >-
+            The code is wrong or was already used (`type` `urn:recettes:problem:two-factor-code-invalid`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: >-
+            No second factor is active (`type` `urn:recettes:problem:two-factor-not-active`), or the caller is
+            an administrator (`urn:recettes:problem:two-factor-mandatory`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '429':
+          description: >-
+            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  # ------------------------------------------------------------------------------------------------ admin session
+  /admin/session:
+    post:
+      tags: [Admin session]
+      operationId: openAdminSession
+      summary: Open the administration again
+      description: >-
+        The administration closes after 15 minutes without a request to an admin route; the login goes on. Every
+        admin route then answers 403 with the `type` `urn:recettes:problem:admin-session-closed`, until a new
+        code is sent here. The token does not change. Only a code of the application: with a recovery code, log
+        in again. Needed only by an administrator who has a second factor.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      requestBody:
+        required: true
+        x-codegen-request-body-name: request
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorCodeRequest'
+      responses:
+        '204':
+          description: Open, for this token.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >-
+            The code is wrong or was already used (`type` `urn:recettes:problem:two-factor-code-invalid`), the
+            second factor is mandatory and not set up (`urn:recettes:problem:two-factor-setup-required`), or the
+            caller is not an administrator.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: >-
+            No second factor is active (`type` `urn:recettes:problem:two-factor-not-active`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '429':
+          description: >-
+            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
   # ------------------------------------------------------------------------------------------------ admin actions
   /admin/actions:
     get:
@@ -329,7 +727,7 @@ paths:
           schema:
             type: string
             enum:
-              [REGISTRATION_APPROVED, REGISTRATION_REJECTED, RECIPE_UPDATED, RECIPE_DELETED,
+              [REGISTRATION_APPROVED, REGISTRATION_REJECTED, LOGIN_CODE_REFUSED, ADMIN_SPACE_CODE_REFUSED, RECIPE_UPDATED, RECIPE_DELETED,
                CATEGORY_CREATED, CATEGORY_UPDATED, CATEGORY_DELETED, TAG_CREATED, TAG_UPDATED, TAG_DELETED,
                UNIT_CREATED, UNIT_UPDATED, UNIT_DELETED, INGREDIENT_UPDATED, INGREDIENT_DELETED]
         - $ref: '#/components/parameters/Page'
@@ -704,6 +1102,8 @@ paths:
         than by a URL rule, and any authenticated caller gets as far as that check.
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TwoFactorCode'
       requestBody:
         required: true
         x-codegen-request-body-name: request
@@ -723,13 +1123,27 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: The recipe is somebody else's and the caller is not an admin.
+          description: >-
+            The recipe is somebody else's and the caller is not an admin; or is one with a second factor, and
+            the code is missing (`type` `urn:recettes:problem:two-factor-code-required`) or wrong
+            (`urn:recettes:problem:two-factor-code-invalid`), or still has to set one up
+            (`urn:recettes:problem:two-factor-setup-required`).
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          description: >-
+            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
     delete:
       tags: [Recipes]
       operationId: deleteRecipe
@@ -739,19 +1153,35 @@ paths:
         categories and media. Only the author or an admin may delete.
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TwoFactorCode'
       responses:
         '204':
           description: Deleted.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: The recipe is somebody else's and the caller is not an admin.
+          description: >-
+            The recipe is somebody else's and the caller is not an admin; or is one with a second factor, and
+            the code is missing (`type` `urn:recettes:problem:two-factor-code-required`) or wrong
+            (`urn:recettes:problem:two-factor-code-invalid`), or still has to set one up
+            (`urn:recettes:problem:two-factor-setup-required`).
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          description: >-
+            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
 
   # ------------------------------------------------------------------------------------------------ recipe lists
   /lists:
@@ -1915,6 +2345,15 @@ components:
       description: The identifier of a recipe.
       schema:
         type: string
+    TwoFactorCode:
+      name: X-Two-Factor-Code
+      in: header
+      description: >-
+        A fresh code of the authenticator application. Needed only by an administrator who has a second factor and acts
+        on what is somebody else's.
+      schema:
+        type: string
+        maxLength: 32
     Page:
       name: page
       in: query
@@ -2030,6 +2469,9 @@ components:
         instance:
           type: string
           format: uri
+        twoFactorToken:
+          type: string
+          description: Only on the 403 of `POST /auth/login` that asks for a second factor.
 
     # ------------------------------------------------------------------------------------------ authentication
     AuthenticationRequest:
@@ -2048,6 +2490,114 @@ components:
           type: string
           minLength: 3
           maxLength: 254
+
+    # ------------------------------------------------------------------------------------------------- two factor
+    LoginCodeRequest:
+      type: object
+      required: [twoFactorToken, code]
+      properties:
+        twoFactorToken:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        code:
+          type: string
+          minLength: 1
+          maxLength: 32
+    TwoFactorCodeRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 32
+    StartTwoFactorSetupRequest:
+      type: object
+      properties:
+        currentPassword:
+          type: string
+          minLength: 0
+          maxLength: 200
+        code:
+          type: string
+          minLength: 0
+          maxLength: 32
+    VerifyTwoFactorSetupRequest:
+      type: object
+      required: [setupToken, code]
+      properties:
+        setupToken:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        code:
+          type: string
+          minLength: 1
+          maxLength: 32
+    CompleteTwoFactorSetupRequest:
+      type: object
+      required: [setupToken]
+      properties:
+        setupToken:
+          type: string
+          minLength: 1
+          maxLength: 4000
+    TwoFactorStatusResponse:
+      type: object
+      required: [active, activatedAt, recoveryCodesLeft, mandatory]
+      properties:
+        active:
+          type: boolean
+        activatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        recoveryCodesLeft:
+          type: integer
+          format: int32
+          description: Out of ten.
+        mandatory:
+          type: boolean
+          description: True for an administrator, who cannot turn it off.
+    TwoFactorSetupResponse:
+      type: object
+      required: [secret, otpauthUri, setupToken]
+      properties:
+        secret:
+          type: string
+          description: 32 base32 characters, to type by hand.
+        otpauthUri:
+          type: string
+          description: What the QR code says. The client draws it.
+        setupToken:
+          type: string
+          description: To send back with the first code. Opaque.
+    TwoFactorSetupVerifiedResponse:
+      type: object
+      required: [recoveryCodes, setupToken]
+      properties:
+        recoveryCodes:
+          type: array
+          items:
+            type: string
+        setupToken:
+          type: string
+          description: To send back to finish. Opaque, and not the one of step 1.
+    RecoveryCodesResponse:
+      type: object
+      required: [recoveryCodes]
+      properties:
+        recoveryCodes:
+          type: array
+          items:
+            type: string
+    AccessTokenResponse:
+      type: object
+      required: [accessToken]
+      properties:
+        accessToken:
+          type: string
 
     # ------------------------------------------------------------------------------------------------- users
     CreateUserRequest:
@@ -2695,7 +3245,7 @@ components:
         type:
           type: string
           enum:
-            [REGISTRATION_APPROVED, REGISTRATION_REJECTED, RECIPE_UPDATED, RECIPE_DELETED,
+            [REGISTRATION_APPROVED, REGISTRATION_REJECTED, LOGIN_CODE_REFUSED, ADMIN_SPACE_CODE_REFUSED, RECIPE_UPDATED, RECIPE_DELETED,
              CATEGORY_CREATED, CATEGORY_UPDATED, CATEGORY_DELETED, TAG_CREATED, TAG_UPDATED, TAG_DELETED,
              UNIT_CREATED, UNIT_UPDATED, UNIT_DELETED, INGREDIENT_UPDATED, INGREDIENT_DELETED]
         outcome:

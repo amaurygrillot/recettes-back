@@ -31,7 +31,9 @@ import ilenreste.unpeu.recettesback.repositories.reference.TagsRepository;
 import ilenreste.unpeu.recettesback.repositories.reference.UnitsRepository;
 import ilenreste.unpeu.recettesback.services.reference.CategoryService;
 import ilenreste.unpeu.recettesback.services.reference.ReferenceNameNormalizer;
+import ilenreste.unpeu.recettesback.services.users.AdminProof;
 import ilenreste.unpeu.recettesback.services.users.CurrentUserService;
+import ilenreste.unpeu.recettesback.services.users.DangerousActionGuard;
 import ilenreste.unpeu.recettesback.support.JournalFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,6 +69,8 @@ import static org.mockito.Mockito.when;
 
 class RecipeServiceTest {
 
+    private static final AdminProof FROM_THE_SITE = AdminProof.code(null);
+
     private RecipesRepository recipesRepository;
     private CurrentUserService currentUserService;
     private CategoriesRepository categoriesRepository;
@@ -90,7 +94,8 @@ class RecipeServiceTest {
                 categoriesRepository, categoryRelationsRepository, mock(TagsRepository.class),
                 mock(IngredientsRepository.class), mock(UnitsRepository.class),
                 mediaRepository, new ReferenceResolver(), categoryService, new ReferenceNameNormalizer(),
-                currentUserService, recipeListService, JournalFixtures.passThrough(), new RecipeMapper(new ReferenceMapper()),
+                currentUserService, recipeListService, JournalFixtures.passThrough(), mock(DangerousActionGuard.class),
+                new RecipeMapper(new ReferenceMapper()),
                 mock(jakarta.persistence.EntityManager.class));
     }
 
@@ -405,9 +410,9 @@ class RecipeServiceTest {
 
         assertThatThrownBy(() -> recipeService.findById("ghost"))
                 .isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> recipeService.update("ghost", titleOnly("New")))
+        assertThatThrownBy(() -> recipeService.update("ghost", titleOnly("New"), FROM_THE_SITE))
                 .isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> recipeService.delete("ghost"))
+        assertThatThrownBy(() -> recipeService.delete("ghost", FROM_THE_SITE))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
@@ -418,7 +423,7 @@ class RecipeServiceTest {
         when(recipesRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(currentUserService.currentUserId()).thenReturn(Optional.of("u-1"));
 
-        recipeService.update("r-1", titleOnly("Tarte aux pommes"));
+        recipeService.update("r-1", titleOnly("Tarte aux pommes"), FROM_THE_SITE);
 
         assertThat(existing.getTitle()).isEqualTo("Tarte aux pommes");
     }
@@ -434,7 +439,7 @@ class RecipeServiceTest {
 
         // The message is asserted, not just the type: it is the only thing the refused caller
         // reads, and it has to describe the rule the condition actually applies - admins included.
-        assertThatThrownBy(() -> recipeService.update("r-1", titleOnly("Hijacked")))
+        assertThatThrownBy(() -> recipeService.update("r-1", titleOnly("Hijacked"), FROM_THE_SITE))
                 .isInstanceOf(ForbiddenOperationException.class)
                 .hasMessage("Only the author of this recipe, or an administrator, may modify it.");
 
@@ -450,7 +455,7 @@ class RecipeServiceTest {
         when(currentUserService.currentUserId()).thenReturn(Optional.of("an-admin"));
         when(currentUserService.isAdmin()).thenReturn(true);
 
-        recipeService.update("r-1", titleOnly("Tidied up"));
+        recipeService.update("r-1", titleOnly("Tidied up"), FROM_THE_SITE);
 
         assertThat(existing.getTitle()).isEqualTo("Tidied up");
     }
@@ -460,7 +465,7 @@ class RecipeServiceTest {
         when(recipesRepository.findById("r-1")).thenReturn(Optional.of(recipe("r-1", "u-1", "Tarte")));
         when(currentUserService.currentUserId()).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> recipeService.update("r-1", titleOnly("Anonymous edit")))
+        assertThatThrownBy(() -> recipeService.update("r-1", titleOnly("Anonymous edit"), FROM_THE_SITE))
                 .isInstanceOf(ForbiddenOperationException.class);
     }
 
@@ -471,7 +476,7 @@ class RecipeServiceTest {
         when(recipesRepository.findAuthorIdById("r-1")).thenReturn(Optional.of("u-1"));
         when(currentUserService.currentUserId()).thenReturn(Optional.of("u-1"));
 
-        recipeService.delete("r-1");
+        recipeService.delete("r-1", FROM_THE_SITE);
 
         verify(recipesRepository).deleteById("r-1");
         verify(recipesRepository, never()).findById(anyString());
@@ -483,7 +488,7 @@ class RecipeServiceTest {
         when(currentUserService.currentUserId()).thenReturn(Optional.of("someone-else"));
         when(currentUserService.isAdmin()).thenReturn(false);
 
-        assertThatThrownBy(() -> recipeService.delete("r-1"))
+        assertThatThrownBy(() -> recipeService.delete("r-1", FROM_THE_SITE))
                 .isInstanceOf(ForbiddenOperationException.class);
 
         verify(recipesRepository, never()).deleteById(anyString());
@@ -623,7 +628,7 @@ class RecipeServiceTest {
 
         recipeService.update("r-1", new UpdateRecipeRequest(Optional.empty(),
                 Optional.of(new RecipeIntroductionRequest("")), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()), FROM_THE_SITE);
 
         // Set to null so orphanRemoval turns it into a DELETE, rather than left as an empty block.
         assertThat(existing.getIntroduction()).isNull();
@@ -641,7 +646,7 @@ class RecipeServiceTest {
         when(recipesRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(currentUserService.currentUserId()).thenReturn(Optional.of("u-1"));
 
-        recipeService.update("r-1", titleOnly("Tarte aux pommes"));
+        recipeService.update("r-1", titleOnly("Tarte aux pommes"), FROM_THE_SITE);
 
         assertThat(existing.getIntroduction()).isNotNull();
     }
@@ -674,11 +679,11 @@ class RecipeServiceTest {
     void replacesTheYieldWholesaleOnUpdate() {
         RecipeEntity existing = existingRecipeYielding(new RecipeYield(12, "biscuits"));
 
-        recipeService.update("r-1", yieldOnly(new RecipeYieldRequest(6, "parts")));
+        recipeService.update("r-1", yieldOnly(new RecipeYieldRequest(6, "parts")), FROM_THE_SITE);
         assertThat(existing.getRecipeYield()).isEqualTo(new RecipeYield(6, "parts"));
 
         // The label is not carried over from the stored yield: the object replaces it as a whole.
-        recipeService.update("r-1", yieldOnly(new RecipeYieldRequest(8, null)));
+        recipeService.update("r-1", yieldOnly(new RecipeYieldRequest(8, null)), FROM_THE_SITE);
         assertThat(existing.getRecipeYield()).isEqualTo(new RecipeYield(8, "personnes"));
     }
 
@@ -686,7 +691,8 @@ class RecipeServiceTest {
     void removesTheYieldWhenAnUpdateSendsAnEmptyOne() {
         RecipeEntity existing = existingRecipeYielding(new RecipeYield(12, "biscuits"));
 
-        RecipeResponse updated = recipeService.update("r-1", yieldOnly(new RecipeYieldRequest(null, null)));
+        RecipeResponse updated =
+                recipeService.update("r-1", yieldOnly(new RecipeYieldRequest(null, null)), FROM_THE_SITE);
 
         assertThat(existing.getRecipeYield()).isNull();
         assertThat(updated.recipeYield()).isNull();
@@ -696,7 +702,7 @@ class RecipeServiceTest {
     void leavesTheYieldAloneWhenAnUpdateDoesNotMentionIt() {
         RecipeEntity existing = existingRecipeYielding(new RecipeYield(12, "biscuits"));
 
-        recipeService.update("r-1", titleOnly("Tarte aux pommes"));
+        recipeService.update("r-1", titleOnly("Tarte aux pommes"), FROM_THE_SITE);
 
         assertThat(existing.getRecipeYield()).isEqualTo(new RecipeYield(12, "biscuits"));
     }

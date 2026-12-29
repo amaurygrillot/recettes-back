@@ -1,12 +1,12 @@
 package ilenreste.unpeu.recettesback.exceptions.handlers;
 
-import ilenreste.unpeu.recettesback.exceptions.CommonPasswordException;
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeListEntity;
 import ilenreste.unpeu.recettesback.exceptions.AccountPendingApprovalException;
+import ilenreste.unpeu.recettesback.exceptions.CommonPasswordException;
 import ilenreste.unpeu.recettesback.exceptions.ForbiddenOperationException;
-import ilenreste.unpeu.recettesback.exceptions.LastAdministratorException;
 import ilenreste.unpeu.recettesback.exceptions.InvalidInputException;
 import ilenreste.unpeu.recettesback.exceptions.InvalidReferenceException;
+import ilenreste.unpeu.recettesback.exceptions.LastAdministratorException;
 import ilenreste.unpeu.recettesback.exceptions.RateLimitExceededException;
 import ilenreste.unpeu.recettesback.exceptions.RecipeListConflict;
 import ilenreste.unpeu.recettesback.exceptions.RecipeListConflictException;
@@ -15,27 +15,30 @@ import ilenreste.unpeu.recettesback.exceptions.ResourceNotFoundException;
 import ilenreste.unpeu.recettesback.exceptions.RetryableException;
 import ilenreste.unpeu.recettesback.exceptions.ServiceOverloadedException;
 import ilenreste.unpeu.recettesback.exceptions.StorageQuotaExceededException;
+import ilenreste.unpeu.recettesback.exceptions.TwoFactorException;
+import ilenreste.unpeu.recettesback.exceptions.TwoFactorLoginException;
+import ilenreste.unpeu.recettesback.exceptions.TwoFactorProblem;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.log4j.Log4j2;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
-import org.springframework.web.util.DisconnectedClientHelper;
-import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import org.springframework.web.util.DisconnectedClientHelper;
 
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -228,6 +231,19 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<ProblemDetail> handleLastAdministrator(LastAdministratorException exception) {
         return problem(HttpStatus.CONFLICT, LastAdministratorException.TYPE, LastAdministratorException.TITLE,
                 exception.getMessage());
+    }
+
+    /** The second factor refuses: see {@link TwoFactorProblem} for each case and its status. */
+    @ExceptionHandler(TwoFactorException.class)
+    ResponseEntity<ProblemDetail> handleTwoFactor(TwoFactorException exception) {
+        TwoFactorProblem problem = exception.getProblem();
+        log.info("Second factor: {}", problem);
+        ResponseEntity<ProblemDetail> answer =
+                problem(problem.getStatus(), problem.getType(), problem.getTitle(), problem.getDetail());
+        if (exception instanceof TwoFactorLoginException login && answer.getBody() != null) {
+            answer.getBody().setProperty("twoFactorToken", login.getTwoFactorToken());
+        }
+        return answer;
     }
 
     @ExceptionHandler(ForbiddenOperationException.class)

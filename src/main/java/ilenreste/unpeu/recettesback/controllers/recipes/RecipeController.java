@@ -7,6 +7,7 @@ import ilenreste.unpeu.recettesback.models.recipes.requests.UpdateRecipeRequest;
 import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeResponse;
 import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeSummaryResponse;
 import ilenreste.unpeu.recettesback.services.recipes.RecipeService;
+import ilenreste.unpeu.recettesback.services.users.AdminProof;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -121,9 +122,9 @@ public class RecipeController implements RecipesApi {
 
     /** Partial: an absent field is left alone, a present collection replaces the whole collection. */
     @Override
-    public ResponseEntity<RecipeResponse> updateRecipe(String id, UpdateRecipeRequest request) {
+    public ResponseEntity<RecipeResponse> updateRecipe(String id, UpdateRecipeRequest request, String xTwoFactorCode) {
         log.info("Updating recipe {}", id);
-        return ResponseEntity.ok(recipeService.update(id, request));
+        return ResponseEntity.ok(recipeService.update(id, request, AdminProof.code(xTwoFactorCode)));
     }
 
     /**
@@ -135,9 +136,9 @@ public class RecipeController implements RecipesApi {
      * does mean the row is gone.
      */
     @Override
-    public ResponseEntity<Void> deleteRecipe(String id) {
+    public ResponseEntity<Void> deleteRecipe(String id, String xTwoFactorCode) {
         log.info("Deleting recipe {}", id);
-        recipeService.delete(id);
+        recipeService.delete(id, AdminProof.code(xTwoFactorCode));
         return ResponseEntity.noContent().build();
     }
 }

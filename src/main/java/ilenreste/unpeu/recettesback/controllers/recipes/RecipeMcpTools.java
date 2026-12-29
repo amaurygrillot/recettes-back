@@ -6,6 +6,7 @@ import ilenreste.unpeu.recettesback.models.recipes.requests.UpdateRecipeRequest;
 import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeResponse;
 import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeSummaryResponse;
 import ilenreste.unpeu.recettesback.services.recipes.RecipeService;
+import ilenreste.unpeu.recettesback.services.users.AdminProof;
 import ilenreste.unpeu.recettesback.validation.RequestValidator;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.ai.mcp.annotation.McpTool;
@@ -90,7 +91,7 @@ public class RecipeMcpTools {
             @McpToolParam(description = "The recipe id") String id,
             @McpToolParam(description = "The fields to change") UpdateRecipeRequest changes) {
         log.info("MCP update_recipe {}", id);
-        return recipeService.update(id, requestValidator.validated(changes));
+        return recipeService.update(id, requestValidator.validated(changes), AdminProof.mcpClient());
     }
 
     @McpTool(name = "delete_recipe",
@@ -99,7 +100,7 @@ public class RecipeMcpTools {
             annotations = @McpTool.McpAnnotations(destructiveHint = true, openWorldHint = false))
     public String deleteRecipe(@McpToolParam(description = "The recipe id") String id) {
         log.info("MCP delete_recipe {}", id);
-        recipeService.delete(id);
+        recipeService.delete(id, AdminProof.mcpClient());
         return "Recipe " + id + " deleted";
     }
 

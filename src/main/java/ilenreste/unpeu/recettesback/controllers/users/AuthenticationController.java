@@ -4,9 +4,10 @@ import ilenreste.unpeu.recettesback.api.AuthenticationApi;
 import ilenreste.unpeu.recettesback.models.auth.AuthenticationRequest;
 import ilenreste.unpeu.recettesback.models.auth.ReinitPasswordRequest;
 import ilenreste.unpeu.recettesback.models.users.CustomUserDetails;
+import ilenreste.unpeu.recettesback.models.users.requests.LoginCodeRequest;
 import ilenreste.unpeu.recettesback.services.users.LoginService;
 import ilenreste.unpeu.recettesback.services.users.PasswordResetService;
-import ilenreste.unpeu.recettesback.services.users.TokenIssuer;
+import ilenreste.unpeu.recettesback.services.users.SignInService;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -24,14 +25,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthenticationController implements AuthenticationApi {
 
     private final LoginService loginService;
-    private final TokenIssuer tokenIssuer;
+    private final SignInService signInService;
     private final PasswordResetService passwordResetService;
 
     public AuthenticationController(LoginService loginService,
-                                    TokenIssuer tokenIssuer,
+                                    SignInService signInService,
                                     PasswordResetService passwordResetService) {
         this.loginService = loginService;
-        this.tokenIssuer = tokenIssuer;
+        this.signInService = signInService;
         this.passwordResetService = passwordResetService;
     }
 
@@ -48,7 +49,13 @@ public class AuthenticationController implements AuthenticationApi {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
-        return ResponseEntity.ok(tokenIssuer.issue(userDetails));
+        return ResponseEntity.ok(signInService.afterPassword(userDetails));
+    }
+
+    /** The second step, for an account protected by a second factor. See docs/two-factor.md. */
+    @Override
+    public ResponseEntity<String> loginWithCode(LoginCodeRequest request) {
+        return ResponseEntity.ok(signInService.withCode(request.twoFactorToken(), request.code()));
     }
 
     /**

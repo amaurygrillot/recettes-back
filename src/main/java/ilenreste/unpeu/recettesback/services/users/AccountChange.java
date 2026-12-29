@@ -9,5 +9,9 @@ public enum AccountChange {
     EMAIL,
     USERNAME,
     /** Through the « forgotten password » link. */
-    PASSWORD_RESET
+    PASSWORD_RESET,
+    TWO_FACTOR_ENABLED,
+    TWO_FACTOR_DISABLED,
+    /** Another phone gives the codes now. */
+    TWO_FACTOR_PHONE
 }

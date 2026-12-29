@@ -244,6 +244,12 @@ The API is a stateless resource server that also issues its own JWTs (self-conta
    A new account waits for an administrator's approval (`users.approved_at` null): the right password then answers
    `403` with a typed problem instead of a token; `/admin/registrations` approves or rejects it. See
    [docs/account-approval.md](docs/account-approval.md).
+   `LoginService` only checks the password; `SignInService` decides what it opens. An account with a second factor gets a
+   403 with a `twoFactorToken` to send with a code to `POST /auth/login/code`. Such unfinished-login tokens carry a
+   `purpose` claim, and `JwtAuthenticationFilter` refuses them everywhere but where they are for. An administrator with a
+   second factor also has an administration that closes after 15 idle minutes (`AdminSpace`, enforced in
+   `SecurityFilterConfig`), and needs a fresh code in `X-Two-Factor-Code` for dangerous actions
+   (`DangerousActionGuard`). See [docs/two-factor.md](docs/two-factor.md).
 3. Every other request is authenticated by `JwtAuthenticationFilter`, added before
    `UsernamePasswordAuthenticationFilter` in `SecurityFilterConfig`. It reads the `Authorization: Bearer <token>`
    header itself, decodes it with the `JwtDecoder`, maps the `roles` claim to `ROLE_*` `GrantedAuthority`s, and puts a

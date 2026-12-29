@@ -8,9 +8,8 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The e-mails of the site, in French and in the « tu » every text of the interface uses (docs/account-notices.md).
@@ -92,22 +91,25 @@ public class SmtpMailService implements MailService {
         return "Ton compte Mijotine a changé";
     }
 
-    /** One line per change, in a fixed order, so that a combined change reads as a list. */
+    /** One line per change, in the order of the enum, so that a combined change reads as a list. */
     private static String whatChanged(Set<AccountChange> changes) {
-        List<String> lines = new ArrayList<>();
-        if (changes.contains(AccountChange.PASSWORD_RESET)) {
-            lines.add("- ton mot de passe, avec le lien « Mot de passe oublié »");
-        }
-        if (changes.contains(AccountChange.PASSWORD)) {
-            lines.add("- ton mot de passe");
-        }
-        if (changes.contains(AccountChange.EMAIL)) {
-            lines.add("- ton adresse e-mail : les e-mails du site partent désormais vers la nouvelle, plus vers celle-ci");
-        }
-        if (changes.contains(AccountChange.USERNAME)) {
-            lines.add("- ton nom d'utilisateur, celui que tu tapes pour te connecter");
-        }
-        return "Sur ton compte Mijotine, ceci vient de changer :\n\n" + String.join(" ;\n", lines) + ".\n";
+        String lines = changes.stream().sorted()
+                .map(change -> "- " + describe(change))
+                .collect(Collectors.joining(" ;\n"));
+        return "Sur ton compte Mijotine, ceci vient de changer :\n\n" + lines + ".\n";
+    }
+
+    private static String describe(AccountChange change) {
+        return switch (change) {
+            case PASSWORD -> "ton mot de passe";
+            case EMAIL -> "ton adresse e-mail : les e-mails du site partent désormais vers la nouvelle, plus vers "
+                    + "celle-ci";
+            case USERNAME -> "ton nom d'utilisateur, celui que tu tapes pour te connecter";
+            case PASSWORD_RESET -> "ton mot de passe, avec le lien « Mot de passe oublié »";
+            case TWO_FACTOR_ENABLED -> "la double authentification, qui vient d'être activée";
+            case TWO_FACTOR_DISABLED -> "la double authentification, qui vient d'être désactivée";
+            case TWO_FACTOR_PHONE -> "le téléphone qui donne tes codes de connexion";
+        };
     }
 
     /**
