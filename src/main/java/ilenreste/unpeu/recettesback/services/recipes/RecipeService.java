@@ -27,6 +27,7 @@ import ilenreste.unpeu.recettesback.models.recipes.requests.RecipeYieldRequest;
 import ilenreste.unpeu.recettesback.models.recipes.requests.UpdateRecipeRequest;
 import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeResponse;
 import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeSummaryResponse;
+import ilenreste.unpeu.recettesback.models.users.AdminActionType;
 import ilenreste.unpeu.recettesback.repositories.media.MediaRepository;
 import ilenreste.unpeu.recettesback.repositories.recipes.RecipesRepository;
 import ilenreste.unpeu.recettesback.repositories.reference.CategoriesRepository;
@@ -36,6 +37,8 @@ import ilenreste.unpeu.recettesback.repositories.reference.TagsRepository;
 import ilenreste.unpeu.recettesback.repositories.reference.UnitsRepository;
 import ilenreste.unpeu.recettesback.services.reference.CategoryService;
 import ilenreste.unpeu.recettesback.services.reference.ReferenceNameNormalizer;
+import ilenreste.unpeu.recettesback.services.users.AdminAction;
+import ilenreste.unpeu.recettesback.services.users.AdminActionJournal;
 import ilenreste.unpeu.recettesback.services.users.CurrentUserService;
 import jakarta.persistence.EntityManager;
 import lombok.extern.log4j.Log4j2;
@@ -53,6 +56,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -72,6 +76,7 @@ public class RecipeService {
     private final ReferenceNameNormalizer normalizer;
     private final CurrentUserService currentUserService;
     private final RecipeListService recipeListService;
+    private final AdminActionJournal journal;
     private final RecipeMapper mapper;
 
     /**
@@ -87,7 +92,7 @@ public class RecipeService {
                          ReferenceResolver referenceResolver, CategoryService categoryService,
                          ReferenceNameNormalizer normalizer,
                          CurrentUserService currentUserService, RecipeListService recipeListService,
-                         RecipeMapper mapper, EntityManager entityManager) {
+                         AdminActionJournal journal, RecipeMapper mapper, EntityManager entityManager) {
         this.recipesRepository = recipesRepository;
         this.categoriesRepository = categoriesRepository;
         this.categoryRelationsRepository = categoryRelationsRepository;
@@ -100,6 +105,7 @@ public class RecipeService {
         this.normalizer = normalizer;
         this.currentUserService = currentUserService;
         this.recipeListService = recipeListService;
+        this.journal = journal;
         this.mapper = mapper;
         this.entityManager = entityManager;
     }
@@ -226,8 +232,12 @@ public class RecipeService {
     @Transactional
     public RecipeResponse update(String id, UpdateRecipeRequest request) {
         RecipeEntity recipe = loadRecipe(id);
-        requireAuthorOrAdmin(recipe.getAuthor().getId(), id);
+        String authorId = recipe.getAuthor().getId();
+        requireAuthorOrAdmin(authorId, id);
+        return journaledUnlessOwn(authorId, AdminActionType.RECIPE_UPDATED, id, () -> applyUpdate(recipe, request));
+    }
 
+    private RecipeResponse applyUpdate(RecipeEntity recipe, UpdateRecipeRequest request) {
         request.title().ifPresent(title -> recipe.setTitle(title.trim()));
         request.introduction().ifPresent(introduction -> replaceIntroduction(recipe, introduction));
         request.recommendations().ifPresent(recipe::setRecommendations);
@@ -241,7 +251,7 @@ public class RecipeService {
         // Flushed here, not at commit: auditing stamps updatedAt when the update is flushed, and the answer is built
         // below, so without it the answer carries the previous updatedAt while the next read has the new one.
         RecipeEntity saved = recipesRepository.saveAndFlush(recipe);
-        log.info("Updated recipe {}", id);
+        log.info("Updated recipe {}", recipe.getId());
         return toResponse(saved);
     }
 
@@ -258,8 +268,11 @@ public class RecipeService {
                 .orElseThrow(() -> ResourceNotFoundException.of("recipe", id));
         requireAuthorOrAdmin(authorId, id);
 
-        recipesRepository.deleteById(id);
-        log.info("Deleted recipe {}", id);
+        journaledUnlessOwn(authorId, AdminActionType.RECIPE_DELETED, id, () -> {
+            recipesRepository.deleteById(id);
+            log.info("Deleted recipe {}", id);
+            return null;
+        });
     }
 
     /**
@@ -276,6 +289,16 @@ public class RecipeService {
         recipesRepository.deleteAll(recipes);
         log.debug("Deleted the {} recipes of user {}", recipes.size(), authorId);
         return recipes.size();
+    }
+
+    /**
+     * What an administrator does to somebody else's recipe leaves a line in the journal; what an author does to their
+     * own does not, administrator or not. Called once {@link #requireAuthorOrAdmin} has let the caller through, so
+     * anyone but the author is an administrator here. See docs/admin-actions.md.
+     */
+    private <T> T journaledUnlessOwn(String authorId, AdminActionType type, String recipeId, Supplier<T> work) {
+        boolean own = currentUserService.currentUserId().filter(authorId::equals).isPresent();
+        return own ? work.get() : journal.run(AdminAction.on(type, recipeId), work);
     }
 
     /**

@@ -4,8 +4,11 @@ import ilenreste.unpeu.recettesback.entities.reference.UnitEntity;
 import ilenreste.unpeu.recettesback.mappers.reference.ReferenceMapper;
 import ilenreste.unpeu.recettesback.models.reference.requests.UnitRequest;
 import ilenreste.unpeu.recettesback.models.reference.responses.UnitResponse;
+import ilenreste.unpeu.recettesback.models.users.AdminActionType;
 import ilenreste.unpeu.recettesback.repositories.recipes.RecipesRepository;
 import ilenreste.unpeu.recettesback.repositories.reference.UnitsRepository;
+import ilenreste.unpeu.recettesback.services.users.AdminAction;
+import ilenreste.unpeu.recettesback.services.users.AdminActionJournal;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,8 +30,8 @@ public class UnitService extends AbstractReferenceService<UnitEntity, UnitRespon
     private final ReferenceMapper mapper;
 
     public UnitService(UnitsRepository unitsRepository, RecipesRepository recipesRepository,
-                       ReferenceNameNormalizer normalizer, ReferenceMapper mapper) {
-        super(unitsRepository, normalizer);
+                       ReferenceNameNormalizer normalizer, ReferenceMapper mapper, AdminActionJournal journal) {
+        super(unitsRepository, normalizer, journal);
         this.recipesRepository = recipesRepository;
         this.mapper = mapper;
     }
@@ -44,6 +47,11 @@ public class UnitService extends AbstractReferenceService<UnitEntity, UnitRespon
     }
 
     @Override
+    protected AdminActionType deletionType() {
+        return AdminActionType.UNIT_DELETED;
+    }
+
+    @Override
     protected boolean isUsed(String id) {
         return recipesRepository.isUnitUsed(id);
     }
@@ -55,12 +63,14 @@ public class UnitService extends AbstractReferenceService<UnitEntity, UnitRespon
 
     @Transactional
     public UnitResponse createUnit(UnitRequest request) {
-        return mapper.toResponse(create(request.name(), unit -> apply(request, unit)));
+        return journal.runCreation(AdminActionType.UNIT_CREATED, request.name(),
+                () -> mapper.toResponse(create(request.name(), unit -> apply(request, unit))), UnitResponse::id);
     }
 
     @Transactional
     public UnitResponse updateUnit(String id, UnitRequest request) {
-        return mapper.toResponse(update(id, request.name(), unit -> apply(request, unit)));
+        return journal.run(AdminAction.onNamed(AdminActionType.UNIT_UPDATED, id, request.name()),
+                () -> mapper.toResponse(update(id, request.name(), unit -> apply(request, unit))));
     }
 
     private void apply(UnitRequest request, UnitEntity unit) {

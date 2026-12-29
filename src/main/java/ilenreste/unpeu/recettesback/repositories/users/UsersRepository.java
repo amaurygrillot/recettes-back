@@ -1,9 +1,11 @@
 package ilenreste.unpeu.recettesback.repositories.users;
 
 import ilenreste.unpeu.recettesback.entities.users.UserEntity;
+import ilenreste.unpeu.recettesback.repositories.NamedId;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -36,4 +38,8 @@ public interface UsersRepository extends JpaRepository<UserEntity, String> {
 
     /** How many accounts hold a role, for refusing to delete the last administrator. */
     long countByRoles_NameIgnoreCase(String roleName);
+
+    /** The usernames of these accounts, for the journal of administrators' actions. A deleted one is simply absent. */
+    @Query("SELECT u.id AS id, u.username AS name FROM UserEntity u WHERE u.id IN :ids")
+    List<NamedId> findUsernames(@Param("ids") Collection<String> ids);
 }

@@ -29,6 +29,8 @@ Consequences:
   "failed to load" in whichever test happens to run next. The recipe lists suites share one context (their spies are
   declared in `RecipeListsHttpSupport`) and cap the pools of the contexts they do create; a new suite that needs its own
   context should do the same.
+- An administrator's actions leave lines in the journal, which the application cannot delete
+  ([admin-actions.md](admin-actions.md)): `JournalLinesCleaner` deletes those of the test accounts when a context closes.
 - That cleanup is a safety net, not isolation. A run killed between the insert and the `@AfterEach` leaves a stray
   account behind, and `ReferenceDataSeeder` writes reference data into the development database on every context
   start.
@@ -41,8 +43,21 @@ behind. See [continuous-integration.md](continuous-integration.md). What follows
 
 ## Why it is this way
 
-There is no Docker on the development machine, so Testcontainers is not an option, and nothing better was set up in its
-place. It was never a deliberate "tests should hit the real database" decision.
+When this was written there was no Docker on the development machine, so Testcontainers was not an option, and nothing
+better was set up in its place. It was never a deliberate "tests should hit the real database" decision. **Docker is
+installed since** (seen on 2026-12-29), so the choice below can be reopened.
+
+## Meanwhile: a throwaway database by hand
+
+A branch with a migration should not leave it in the development database. The connection can be overridden without
+changing a file, by pointing the run at a container like the CI's (same image, see `.github/workflows/ci.yml`):
+
+```bash
+docker run --rm -d --name recettes-test-pg -p 127.0.0.1:55432:5432 -e POSTGRES_USER=recettes \
+  -e POSTGRES_PASSWORD=recettes-ci -e POSTGRES_DB=postgres postgres:19 -c max_connections=200
+SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:55432/postgres DB_USERNAME=recettes DB_PASSWORD=recettes-ci ./mvnw test
+docker stop recettes-test-pg
+```
 
 ## What we want
 
@@ -60,10 +75,10 @@ What can be isolated is **which instance** that engine runs on. Candidates, to b
 | Option | For | Against |
 |---|---|---|
 | Second database on the same local PostgreSQL (`recettes_test`), selected by `src/test/resources/application.properties` | Same engine, so same types, constraints and JPQL behaviour; no new dependency | Created by hand once per machine; CI needs the same step |
-| Testcontainers (throwaway PostgreSQL per run) | Fully isolated and reproducible, no manual setup | Needs Docker, which this machine does not have |
+| Testcontainers (throwaway PostgreSQL per run) | Fully isolated and reproducible, no manual setup | Needs Docker, on this machine since late 2026 |
 | H2 in PostgreSQL mode | Nothing to install, in-memory | Not PostgreSQL: constraint, type and JPQL differences can hide exactly the class of bug above |
 
-Leaning towards the second database for now, moving to Testcontainers if Docker becomes available. H2 is the option to
+The leaning was the second database, moving to Testcontainers if Docker became available, which it now is. H2 is the option to
 avoid for the persistence tests.
 
 ## To study when this is picked up

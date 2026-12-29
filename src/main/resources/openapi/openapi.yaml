@@ -60,6 +60,8 @@ tags:
     description: >-
       New accounts waiting for an administrator's approval. A registered account cannot log in until it is approved;
       admin-only. See docs/account-approval.md.
+  - name: Admin actions
+    description: The journal of what administrators do, read-only and admin-only. See docs/admin-actions.md.
   - name: Recipes
     description: Recipes. Reads are public; writing needs a login; editing or deleting needs to be the author or an admin.
   - name: Recipe lists
@@ -287,6 +289,64 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+
+  # ------------------------------------------------------------------------------------------------ admin actions
+  /admin/actions:
+    get:
+      # Hand-written signature (AdminActionController.searchAdminActions), for the same reason as GET /recipes.
+      x-internal: true
+      tags: [Admin actions]
+      operationId: searchAdminActions
+      summary: Read the journal of actions
+      description: >-
+        What administrators did on the site, newest first, refused and failed actions included. Kept a year. No route
+        changes or deletes a line. The actions of the operations console are never listed here. Requires the `ADMIN`
+        role.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - name: from
+          in: query
+          description: The first day to include (`2026-12-29`), in Paris time. Absent, from the oldest line.
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: The last day to include, whole. A day before `from` is a 400. Absent, up to now.
+          schema:
+            type: string
+            format: date
+        - name: actorId
+          in: query
+          description: Only what this administrator did.
+          schema:
+            type: string
+        - name: type
+          in: query
+          description: Only this kind of action. Any other value is a 400.
+          schema:
+            type: string
+            enum:
+              [REGISTRATION_APPROVED, REGISTRATION_REJECTED, RECIPE_UPDATED, RECIPE_DELETED,
+               CATEGORY_CREATED, CATEGORY_UPDATED, CATEGORY_DELETED, TAG_CREATED, TAG_UPDATED, TAG_DELETED,
+               UNIT_CREATED, UNIT_UPDATED, UNIT_DELETED, INGREDIENT_UPDATED, INGREDIENT_DELETED]
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: A page of actions, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageAdminActionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /users/update:
     put:
@@ -2619,6 +2679,79 @@ components:
         sort:
           $ref: '#/components/schemas/SortObject'
         unpaged:
+          type: boolean
+    AdminActionResponse:
+      description: >-
+        One line of the journal. It holds ids, never names: the names here are looked up when it is read, so those of a
+        deleted member or recipe are null.
+      type: object
+      required: [id, occurredAt, type, outcome, actorId, actorUsername, targetType, targetId, targetLabel]
+      properties:
+        id:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        type:
+          type: string
+          enum:
+            [REGISTRATION_APPROVED, REGISTRATION_REJECTED, RECIPE_UPDATED, RECIPE_DELETED,
+             CATEGORY_CREATED, CATEGORY_UPDATED, CATEGORY_DELETED, TAG_CREATED, TAG_UPDATED, TAG_DELETED,
+             UNIT_CREATED, UNIT_UPDATED, UNIT_DELETED, INGREDIENT_UPDATED, INGREDIENT_DELETED]
+        outcome:
+          type: string
+          enum: [SUCCESS, FAILURE]
+        actorId:
+          type: string
+          description: The administrator's account id.
+        actorUsername:
+          type: string
+          nullable: true
+          description: Null once that account is deleted.
+        targetType:
+          type: string
+          enum: [MEMBER, RECIPE, CATEGORY, TAG, UNIT, INGREDIENT]
+        targetId:
+          type: string
+          nullable: true
+          description: Null when the creation of a category, tag or unit failed, since there is nothing to name.
+        targetLabel:
+          type: string
+          nullable: true
+          description: >-
+            The username, the title or the name of the target. Null once the member or the recipe is deleted; the name of
+            a category, tag, unit or ingredient stays.
+    PageAdminActionResponse:
+      type: object
+      properties:
+        totalPages:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        size:
+          type: integer
+          format: int32
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminActionResponse'
+        number:
+          type: integer
+          format: int32
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        pageable:
+          $ref: '#/components/schemas/PageableObject'
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
           type: boolean
     PageIngredientResponse:
       type: object

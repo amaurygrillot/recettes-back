@@ -14,12 +14,14 @@ to visitors. **When a number here changes, the page changes with it.**
 | An account **waiting for approval** | **30 days** after it was created | deleted by the purge | `RetentionPurge` → `RegistrationService.purgeWaitingCreatedBefore` |
 | A password-reset token, **used** | not kept | deleted when it is used | `PasswordResetTokenService.consumeToken` |
 | A password-reset token, **unused** | until it expires (**10 minutes**) | deleted by the next purge, so **an hour** later at most | `RetentionPurge` → `PasswordResetTokenService.purgeExpiredBefore` |
+| A line of the **journal of administrators' actions** | **365 days** | deleted by the purge. It holds ids, no name | `RetentionPurge` → `AdminActionService.purgeOlderThan`, [admin-actions.md](admin-actions.md) |
 | A picture uploaded and attached to nothing | 24 hours | deleted by the orphan purge | `MediaOrphanPurge`, [media-storage.md](media-storage.md) |
 | The rate-limit counters (they hold client IP addresses) | an hour at most, in memory | forgotten, and gone on every restart | [rate-limiting.md](rate-limiting.md) |
 | The back end's logs | about 30 MB per container, oldest lines first | rotated away | recettes-infra, see [below](#logs) |
 | Database backups | 14 days | deleted by the backup script | recettes-infra, see [below](#backups) |
 
-The settings are `app.retention.pending-account` (`30d`) and `app.retention.purge-interval` (`1h`) in
+The settings are `app.retention.pending-account` (`30d`), `app.retention.admin-actions` (`365d`) and
+`app.retention.purge-interval` (`1h`) in
 `application.properties`, bound to `RetentionProperties`.
 
 ## Accounts waiting for approval: 30 days
@@ -95,5 +97,6 @@ this table change with it.
 
 Each purge logs one `info` line per run with its count and its threshold, never a name or an e-mail address:
 `Purged 2 accounts left waiting for approval since before <instant>`,
-`Purged 1 password reset tokens expired before <instant>`. Like the orphan purge, the first run is one interval after
+`Purged 1 password reset tokens expired before <instant>`,
+`Purged 12 administrators' actions older than <instant>`. Like the orphan purge, the first run is one interval after
 the start, so a restart or a test run does not trigger it.

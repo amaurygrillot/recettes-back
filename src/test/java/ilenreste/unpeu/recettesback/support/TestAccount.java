@@ -42,6 +42,7 @@ public final class TestAccount implements AutoCloseable {
         this.usersRepository = usersRepository;
         this.userRolesRepository = userRolesRepository;
         this.user = user;
+        JournalLinesCleaner.track(user.getId());
     }
 
     public static TestAccount create(UsersRepository usersRepository, RolesRepository rolesRepository,

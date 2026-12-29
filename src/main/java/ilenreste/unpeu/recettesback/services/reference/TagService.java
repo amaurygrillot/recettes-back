@@ -4,8 +4,11 @@ import ilenreste.unpeu.recettesback.entities.reference.TagEntity;
 import ilenreste.unpeu.recettesback.mappers.reference.ReferenceMapper;
 import ilenreste.unpeu.recettesback.models.reference.requests.TagRequest;
 import ilenreste.unpeu.recettesback.models.reference.responses.TagResponse;
+import ilenreste.unpeu.recettesback.models.users.AdminActionType;
 import ilenreste.unpeu.recettesback.repositories.recipes.RecipesRepository;
 import ilenreste.unpeu.recettesback.repositories.reference.TagsRepository;
+import ilenreste.unpeu.recettesback.services.users.AdminAction;
+import ilenreste.unpeu.recettesback.services.users.AdminActionJournal;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,8 +26,8 @@ public class TagService extends AbstractReferenceService<TagEntity, TagResponse>
     private final ReferenceMapper mapper;
 
     public TagService(TagsRepository tagsRepository, RecipesRepository recipesRepository,
-                      ReferenceNameNormalizer normalizer, ReferenceMapper mapper) {
-        super(tagsRepository, normalizer);
+                      ReferenceNameNormalizer normalizer, ReferenceMapper mapper, AdminActionJournal journal) {
+        super(tagsRepository, normalizer, journal);
         this.recipesRepository = recipesRepository;
         this.mapper = mapper;
     }
@@ -40,6 +43,11 @@ public class TagService extends AbstractReferenceService<TagEntity, TagResponse>
     }
 
     @Override
+    protected AdminActionType deletionType() {
+        return AdminActionType.TAG_DELETED;
+    }
+
+    @Override
     protected boolean isUsed(String id) {
         return recipesRepository.isTagUsed(id);
     }
@@ -51,11 +59,13 @@ public class TagService extends AbstractReferenceService<TagEntity, TagResponse>
 
     @Transactional
     public TagResponse createTag(TagRequest request) {
-        return mapper.toResponse(create(request.name(), tag -> { }));
+        return journal.runCreation(AdminActionType.TAG_CREATED, request.name(),
+                () -> mapper.toResponse(create(request.name(), tag -> { })), TagResponse::id);
     }
 
     @Transactional
     public TagResponse updateTag(String id, TagRequest request) {
-        return mapper.toResponse(update(id, request.name(), tag -> { }));
+        return journal.run(AdminAction.onNamed(AdminActionType.TAG_UPDATED, id, request.name()),
+                () -> mapper.toResponse(update(id, request.name(), tag -> { })));
     }
 }

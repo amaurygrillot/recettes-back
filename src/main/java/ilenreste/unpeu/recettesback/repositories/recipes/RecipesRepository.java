@@ -1,6 +1,7 @@
 package ilenreste.unpeu.recettesback.repositories.recipes;
 
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeEntity;
+import ilenreste.unpeu.recettesback.repositories.NamedId;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -182,4 +183,8 @@ public interface RecipesRepository extends JpaRepository<RecipeEntity, String> {
 
     /** Every recipe of an author, for the deletion of their account. */
     List<RecipeEntity> findAllByAuthorId(String authorId);
+
+    /** The titles of these recipes, for the journal of administrators' actions. A deleted one is simply absent. */
+    @Query("SELECT r.id AS id, r.title AS name FROM RecipeEntity r WHERE r.id IN :ids")
+    List<NamedId> findTitles(@Param("ids") Collection<String> ids);
 }

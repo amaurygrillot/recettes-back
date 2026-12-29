@@ -12,8 +12,9 @@ import java.time.Duration;
  * nothing any more and its answer is the same whether the row is there or not.
  *
  * @param pendingAccount how long an account may wait for an administrator's approval before it is deleted
+ * @param adminActions   how long the journal of administrators' actions keeps a line
  * @param purgeInterval  how often the purges run
  */
 @ConfigurationProperties(prefix = "app.retention")
-public record RetentionProperties(Duration pendingAccount, Duration purgeInterval) {
+public record RetentionProperties(Duration pendingAccount, Duration adminActions, Duration purgeInterval) {
 }

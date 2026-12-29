@@ -6,8 +6,8 @@ import ilenreste.unpeu.recettesback.entities.recipes.RecipeYield;
 import ilenreste.unpeu.recettesback.entities.reference.CategoryEntity;
 import ilenreste.unpeu.recettesback.entities.users.UserEntity;
 import ilenreste.unpeu.recettesback.exceptions.ForbiddenOperationException;
-import ilenreste.unpeu.recettesback.exceptions.InvalidReferenceException;
 import ilenreste.unpeu.recettesback.exceptions.InvalidInputException;
+import ilenreste.unpeu.recettesback.exceptions.InvalidReferenceException;
 import ilenreste.unpeu.recettesback.exceptions.ResourceNotFoundException;
 import ilenreste.unpeu.recettesback.mappers.recipes.RecipeMapper;
 import ilenreste.unpeu.recettesback.mappers.reference.ReferenceMapper;
@@ -32,6 +32,7 @@ import ilenreste.unpeu.recettesback.repositories.reference.UnitsRepository;
 import ilenreste.unpeu.recettesback.services.reference.CategoryService;
 import ilenreste.unpeu.recettesback.services.reference.ReferenceNameNormalizer;
 import ilenreste.unpeu.recettesback.services.users.CurrentUserService;
+import ilenreste.unpeu.recettesback.support.JournalFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -89,7 +90,7 @@ class RecipeServiceTest {
                 categoriesRepository, categoryRelationsRepository, mock(TagsRepository.class),
                 mock(IngredientsRepository.class), mock(UnitsRepository.class),
                 mediaRepository, new ReferenceResolver(), categoryService, new ReferenceNameNormalizer(),
-                currentUserService, recipeListService, new RecipeMapper(new ReferenceMapper()),
+                currentUserService, recipeListService, JournalFixtures.passThrough(), new RecipeMapper(new ReferenceMapper()),
                 mock(jakarta.persistence.EntityManager.class));
     }
 
