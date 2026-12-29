@@ -39,7 +39,9 @@ import ilenreste.unpeu.recettesback.services.reference.CategoryService;
 import ilenreste.unpeu.recettesback.services.reference.ReferenceNameNormalizer;
 import ilenreste.unpeu.recettesback.services.users.AdminAction;
 import ilenreste.unpeu.recettesback.services.users.AdminActionJournal;
+import ilenreste.unpeu.recettesback.services.users.AdminProof;
 import ilenreste.unpeu.recettesback.services.users.CurrentUserService;
+import ilenreste.unpeu.recettesback.services.users.DangerousActionGuard;
 import jakarta.persistence.EntityManager;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.data.domain.Page;
@@ -77,6 +79,7 @@ public class RecipeService {
     private final CurrentUserService currentUserService;
     private final RecipeListService recipeListService;
     private final AdminActionJournal journal;
+    private final DangerousActionGuard dangerousActionGuard;
     private final RecipeMapper mapper;
 
     /**
@@ -92,7 +95,8 @@ public class RecipeService {
                          ReferenceResolver referenceResolver, CategoryService categoryService,
                          ReferenceNameNormalizer normalizer,
                          CurrentUserService currentUserService, RecipeListService recipeListService,
-                         AdminActionJournal journal, RecipeMapper mapper, EntityManager entityManager) {
+                         AdminActionJournal journal, DangerousActionGuard dangerousActionGuard,
+                         RecipeMapper mapper, EntityManager entityManager) {
         this.recipesRepository = recipesRepository;
         this.categoriesRepository = categoriesRepository;
         this.categoryRelationsRepository = categoryRelationsRepository;
@@ -106,6 +110,7 @@ public class RecipeService {
         this.currentUserService = currentUserService;
         this.recipeListService = recipeListService;
         this.journal = journal;
+        this.dangerousActionGuard = dangerousActionGuard;
         this.mapper = mapper;
         this.entityManager = entityManager;
     }
@@ -230,11 +235,12 @@ public class RecipeService {
      * replaces the whole collection.
      */
     @Transactional
-    public RecipeResponse update(String id, UpdateRecipeRequest request) {
+    public RecipeResponse update(String id, UpdateRecipeRequest request, AdminProof proof) {
         RecipeEntity recipe = loadRecipe(id);
         String authorId = recipe.getAuthor().getId();
         requireAuthorOrAdmin(authorId, id);
-        return journaledUnlessOwn(authorId, AdminActionType.RECIPE_UPDATED, id, () -> applyUpdate(recipe, request));
+        return administerUnlessOwn(authorId, AdminActionType.RECIPE_UPDATED, id, proof,
+                () -> applyUpdate(recipe, request));
     }
 
     private RecipeResponse applyUpdate(RecipeEntity recipe, UpdateRecipeRequest request) {
@@ -263,12 +269,12 @@ public class RecipeService {
      * merely dereferences ingredients, tags, categories and media.
      */
     @Transactional
-    public void delete(String id) {
+    public void delete(String id, AdminProof proof) {
         String authorId = recipesRepository.findAuthorIdById(id)
                 .orElseThrow(() -> ResourceNotFoundException.of("recipe", id));
         requireAuthorOrAdmin(authorId, id);
 
-        journaledUnlessOwn(authorId, AdminActionType.RECIPE_DELETED, id, () -> {
+        administerUnlessOwn(authorId, AdminActionType.RECIPE_DELETED, id, proof, () -> {
             recipesRepository.deleteById(id);
             log.info("Deleted recipe {}", id);
             return null;
@@ -292,13 +298,21 @@ public class RecipeService {
     }
 
     /**
-     * What an administrator does to somebody else's recipe leaves a line in the journal; what an author does to their
-     * own does not, administrator or not. Called once {@link #requireAuthorOrAdmin} has let the caller through, so
-     * anyone but the author is an administrator here. See docs/admin-actions.md.
+     * What an administrator does to somebody else's recipe needs a fresh code and leaves a line in the journal; what an
+     * author does to their own does neither, administrator or not. Called once {@link #requireAuthorOrAdmin} has let
+     * the caller through, so anyone but the author is an administrator here. See docs/admin-actions.md and
+     * docs/two-factor.md.
      */
-    private <T> T journaledUnlessOwn(String authorId, AdminActionType type, String recipeId, Supplier<T> work) {
-        boolean own = currentUserService.currentUserId().filter(authorId::equals).isPresent();
-        return own ? work.get() : journal.run(AdminAction.on(type, recipeId), work);
+    private <T> T administerUnlessOwn(String authorId, AdminActionType type, String recipeId, AdminProof proof,
+                                     Supplier<T> work) {
+        String callerId = currentUserService.currentUserId().orElseThrow();
+        if (callerId.equals(authorId)) {
+            return work.get();
+        }
+        return journal.run(AdminAction.on(type, recipeId), () -> {
+            dangerousActionGuard.require(callerId, proof);
+            return work.get();
+        });
     }
 
     /**

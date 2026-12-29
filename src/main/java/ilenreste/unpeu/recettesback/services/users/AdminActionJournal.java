@@ -2,6 +2,8 @@ package ilenreste.unpeu.recettesback.services.users;
 
 import ilenreste.unpeu.recettesback.entities.users.AdminActionEntity;
 import ilenreste.unpeu.recettesback.exceptions.ForbiddenOperationException;
+import ilenreste.unpeu.recettesback.exceptions.TwoFactorException;
+import ilenreste.unpeu.recettesback.exceptions.TwoFactorProblem;
 import ilenreste.unpeu.recettesback.models.users.AdminActionOutcome;
 import ilenreste.unpeu.recettesback.models.users.AdminActionType;
 import ilenreste.unpeu.recettesback.repositories.users.AdminActionsRepository;
@@ -75,9 +77,25 @@ public class AdminActionJournal {
                 return result;
             });
         } catch (RuntimeException failure) {
+            if (isWaitingForACode(failure)) {
+                throw failure;
+            }
             writeFailure(action, actorId, failure);
             throw failure;
         }
+    }
+
+    /** A code refused outside any action: at the login, or when opening the administration again. */
+    public void recordRefusal(AdminActionType type, String administratorId) {
+        onItsOwn.executeWithoutResult(status ->
+                write(AdminAction.on(type, administratorId), AdminActionOutcome.FAILURE, administratorId));
+    }
+
+    /** Nothing was attempted yet: the client is told to ask for a code, or to have the second factor set up. */
+    private static boolean isWaitingForACode(RuntimeException failure) {
+        return failure instanceof TwoFactorException refusal
+                && (refusal.getProblem() == TwoFactorProblem.CODE_REQUIRED
+                || refusal.getProblem() == TwoFactorProblem.SETUP_REQUIRED);
     }
 
     /** Never hides the failure it records: if the line cannot be written, the caller still gets the first exception. */

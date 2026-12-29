@@ -13,6 +13,10 @@ API — there is no second deployable.
   request stands alone and is authenticated on its own, which is exactly how the REST API already behaves
   (`SessionCreationPolicy.STATELESS`). A stateful session would be lost on every restart for nothing — we use none of the
   features it exists for (server-initiated notifications, sampling). STDIO was rejected: it has no HTTP identity at all.
+- **No second factor per call.** Nobody is there to type a code, so `/mcp` neither closes after 15 minutes nor asks for
+  one before changing somebody else's recipe ([two-factor.md](two-factor.md)). The login that gives its token does ask
+  for one, which `scripts/register-mcp.*` cannot do yet: for an account with a second factor, get the token through
+  `POST /auth/login/code`.
 - **Same JWT, same filter chain, administrators only.** `/mcp` carries its own `hasRole("ADMIN")` rule in
   `SecurityFilterConfig`: anonymous callers get 401, a logged-in non-admin 403, and that includes the read-only tools.
   The MCP server is the owner's tool for managing the library, not a public API, so it is stricter than REST, where

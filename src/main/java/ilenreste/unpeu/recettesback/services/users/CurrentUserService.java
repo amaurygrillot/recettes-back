@@ -2,6 +2,7 @@ package ilenreste.unpeu.recettesback.services.users;
 
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
 
@@ -44,6 +45,19 @@ public class CurrentUserService {
                         .map(GrantedAuthority::getAuthority)
                         .anyMatch(ADMIN_AUTHORITY::equals))
                 .orElse(false);
+    }
+
+    /** Whether the caller's token is the one an administrator gets to set up their second factor, and nothing else. */
+    public boolean isLoggingInToSetUpTwoFactor() {
+        return currentJwt()
+                .map(token -> token.getClaimAsString(TokenIssuer.PURPOSE_CLAIM))
+                .filter(TokenPurpose.TWO_FACTOR_SETUP.name()::equals)
+                .isPresent();
+    }
+
+    /** The caller's token itself, for what is tied to one login rather than to an account. */
+    public Optional<Jwt> currentJwt() {
+        return currentToken().map(JwtAuthenticationToken::getToken);
     }
 
     private Optional<JwtAuthenticationToken> currentToken() {

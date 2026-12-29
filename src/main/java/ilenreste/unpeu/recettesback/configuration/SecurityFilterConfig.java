@@ -2,14 +2,21 @@ package ilenreste.unpeu.recettesback.configuration;
 
 import ilenreste.unpeu.recettesback.exceptions.handlers.ProblemDetailErrorResponder;
 import ilenreste.unpeu.recettesback.filters.JwtAuthenticationFilter;
+import ilenreste.unpeu.recettesback.services.users.AdminSpace;
+import ilenreste.unpeu.recettesback.services.users.TokenIssuer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthorityAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManager;
+import org.springframework.security.authorization.AuthorizationResult;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfigurationSource;
 
@@ -26,7 +33,9 @@ public class SecurityFilterConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder,
                                             ProblemDetailErrorResponder errorResponder,
-                                            CorsConfigurationSource corsConfigurationSource) throws Exception {
+                                            CorsConfigurationSource corsConfigurationSource,
+                                            AdminSpace adminSpace) throws Exception {
+        AuthorizationManager<RequestAuthorizationContext> administrator = administratorIn(adminSpace);
         http
                 // Registers CorsFilter ahead of every authentication filter: a preflight carries no
                 // token, so it has to be answered before anything asks who is calling - on a
@@ -73,11 +82,11 @@ public class SecurityFilterConfig {
                         // creating one is open to any authenticated user below, but renaming a
                         // shared row silently rewrites every recipe referencing it, and deleting one
                         // would orphan them - a different kind of power from adding a missing row.
-                        .requestMatchers(HttpMethod.POST, "/categories", "/tags", "/units").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/categories", "/tags", "/units").access(administrator)
                         .requestMatchers(HttpMethod.PUT, "/categories/**", "/tags/**", "/units/**",
-                                "/ingredients/**").hasRole("ADMIN")
+                                "/ingredients/**").access(administrator)
                         .requestMatchers(HttpMethod.DELETE, "/categories/**", "/tags/**", "/units/**",
-                                "/ingredients/**").hasRole("ADMIN")
+                                "/ingredients/**").access(administrator)
 
                         // Any authenticated user. PUT/DELETE /recipes/{id} are deliberately absent:
                         // "you may edit this recipe because you wrote it" depends on a row in the
@@ -103,7 +112,12 @@ public class SecurityFilterConfig {
                         // tool because they all share this URL. See docs/mcp-server.md.
                         .requestMatchers("/mcp", "/mcp/**").hasRole("ADMIN")
 
-                        .requestMatchers("/admin/**").hasRole("ADMIN")
+                        // Reopens the administration, so it cannot ask for it to be open.
+                        .requestMatchers(HttpMethod.POST, "/admin/session").hasRole("ADMIN")
+                        .requestMatchers("/admin/**").access(administrator)
+                        // The other role is that of the token an administrator gets to set up their second factor.
+                        .requestMatchers("/users/two-factor/setup", "/users/two-factor/setup/**")
+                        .hasAnyRole("USER", TokenIssuer.SETUP_ROLE)
                         .requestMatchers("/users/**").hasRole("USER")
                         .anyRequest().authenticated()
                 )
@@ -117,6 +131,23 @@ public class SecurityFilterConfig {
                 );
 
         return http.build();
+    }
+
+    /**
+     * The {@code ADMIN} role and, for an administrator with a second factor, an administration that is open
+     * ({@link AdminSpace}). The refusal of the second is an exception of its own rather than a plain "denied", so that
+     * the answer says what to do about it. Not for {@code /mcp}, where nobody is there to type a code.
+     */
+    private static AuthorizationManager<RequestAuthorizationContext> administratorIn(AdminSpace adminSpace) {
+        AuthorizationManager<RequestAuthorizationContext> role = AuthorityAuthorizationManager.hasRole("ADMIN");
+        return (authentication, context) -> {
+            AuthorizationResult result = role.authorize(authentication, context);
+            if (result != null && result.isGranted()
+                    && authentication.get() instanceof JwtAuthenticationToken caller) {
+                adminSpace.requireOpen(caller.getToken());
+            }
+            return result;
+        };
     }
 
 }

@@ -51,7 +51,7 @@ class LoginServiceTest {
 
         loginService.authenticate("jane", "Password1234!");
 
-        assertThat(output).contains("Login succeeded for user approved-id from 203.0.113.7")
+        assertThat(output).contains("Password accepted for user approved-id from 203.0.113.7")
                 .doesNotContain("Password1234!");
     }
 

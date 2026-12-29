@@ -1,5 +1,7 @@
 package ilenreste.unpeu.recettesback.exceptions.handlers;
 
+import ilenreste.unpeu.recettesback.exceptions.AdminSpaceClosedException;
+import ilenreste.unpeu.recettesback.exceptions.TwoFactorProblem;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.log4j.Log4j2;
@@ -15,7 +17,6 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.stereotype.Component;
-
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -108,6 +109,14 @@ public class ProblemDetailErrorResponder implements AuthenticationEntryPoint, Ac
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response,
                        AccessDeniedException accessDeniedException) throws IOException {
+        if (accessDeniedException instanceof AdminSpaceClosedException closed) {
+            TwoFactorProblem problem = closed.getProblem();
+            ProblemDetail body = ProblemDetail.forStatusAndDetail(problem.getStatus(), problem.getDetail());
+            body.setType(problem.getType());
+            body.setTitle(problem.getTitle());
+            write(request, response, body);
+            return;
+        }
         // Who and from where (security audit SEC-009): a member probing the admin routes is told apart from a bug.
         log.warn("Access denied for {} {} to user {} from {}", request.getMethod(), request.getRequestURI(),
                 callerId(), request.getRemoteAddr());
@@ -125,10 +134,14 @@ public class ProblemDetailErrorResponder implements AuthenticationEntryPoint, Ac
 
     private void write(HttpServletRequest request, HttpServletResponse response,
                        HttpStatus status, String detail) throws IOException {
-        ProblemDetail body = ProblemDetail.forStatusAndDetail(status, detail);
+        write(request, response, ProblemDetail.forStatusAndDetail(status, detail));
+    }
+
+    private void write(HttpServletRequest request, HttpServletResponse response, ProblemDetail body)
+            throws IOException {
         body.setInstance(URI.create(request.getRequestURI()));
 
-        response.setStatus(status.value());
+        response.setStatus(body.getStatus());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         objectMapper.writeValue(response.getOutputStream(), body);
     }

@@ -1,23 +1,31 @@
 package ilenreste.unpeu.recettesback.controllers.users;
 
-import java.time.Clock;
-import ilenreste.unpeu.recettesback.services.users.TokenIssuer;
-import ilenreste.unpeu.recettesback.properties.JwtProperties;
 import ilenreste.unpeu.recettesback.exceptions.handlers.ApiExceptionHandler;
 import ilenreste.unpeu.recettesback.models.users.CustomUserDetails;
+import ilenreste.unpeu.recettesback.properties.JwtProperties;
+import ilenreste.unpeu.recettesback.repositories.users.UsersRepository;
+import ilenreste.unpeu.recettesback.services.users.AdminActionJournal;
+import ilenreste.unpeu.recettesback.services.users.AdminSpace;
+import ilenreste.unpeu.recettesback.services.users.ClientAddressResolver;
+import ilenreste.unpeu.recettesback.services.users.LoginService;
 import ilenreste.unpeu.recettesback.services.users.PasswordResetService;
+import ilenreste.unpeu.recettesback.services.users.SignInService;
+import ilenreste.unpeu.recettesback.services.users.TokenIssuer;
+import ilenreste.unpeu.recettesback.services.users.TwoFactorPolicy;
+import ilenreste.unpeu.recettesback.services.users.TwoFactorVerifier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
-import ilenreste.unpeu.recettesback.services.users.LoginService;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.time.Clock;
 import java.util.List;
 
 import static ilenreste.unpeu.recettesback.support.HttpTestSupport.emailOfLength;
@@ -42,7 +50,11 @@ class AuthenticationControllerTest {
         jwtEncoder = mock(JwtEncoder.class);
         AuthenticationController controller = new AuthenticationController(
                 loginService,
-                new TokenIssuer(jwtEncoder, new JwtProperties(null, "https://recettes.test"), Clock.systemUTC()),
+                new SignInService(mock(TwoFactorPolicy.class), mock(TwoFactorVerifier.class), mock(AdminSpace.class),
+                        mock(AdminActionJournal.class),
+                        new TokenIssuer(jwtEncoder, new JwtProperties(null, "https://recettes.test"),
+                                Clock.systemUTC()),
+                        mock(JwtDecoder.class), mock(UsersRepository.class), mock(ClientAddressResolver.class)),
                 passwordResetService
         );
         // The controller no longer maps exceptions itself; the global advice does.

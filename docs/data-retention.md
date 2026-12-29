@@ -15,8 +15,10 @@ to visitors. **When a number here changes, the page changes with it.**
 | A password-reset token, **used** | not kept | deleted when it is used | `PasswordResetTokenService.consumeToken` |
 | A password-reset token, **unused** | until it expires (**10 minutes**) | deleted by the next purge, so **an hour** later at most | `RetentionPurge` → `PasswordResetTokenService.purgeExpiredBefore` |
 | A line of the **journal of administrators' actions** | **365 days** | deleted by the purge. It holds ids, no name | `RetentionPurge` → `AdminActionService.purgeOlderThan`, [admin-actions.md](admin-actions.md) |
+| A **second factor**: encrypted secret, hashed recovery codes | until it is turned off or the account is deleted | deleted with it | [two-factor.md](two-factor.md) |
+| An administration session (which account, when it was last used) | **15 minutes** after its last use | deleted by the next purge, so an hour later at most | `RetentionPurge` → `AdminSpace.purgeClosed` |
 | A picture uploaded and attached to nothing | 24 hours | deleted by the orphan purge | `MediaOrphanPurge`, [media-storage.md](media-storage.md) |
-| The rate-limit counters (they hold client IP addresses) | an hour at most, in memory | forgotten, and gone on every restart | [rate-limiting.md](rate-limiting.md) |
+| The rate-limit counters (they hold client IP addresses) | an hour at most, in memory; a day for wrong second-factor codes, which are counted by account and hold no address | forgotten, and gone on every restart | [rate-limiting.md](rate-limiting.md) |
 | The back end's logs | about 30 MB per container, oldest lines first | rotated away | recettes-infra, see [below](#logs) |
 | Database backups | 14 days | deleted by the backup script | recettes-infra, see [below](#backups) |
 

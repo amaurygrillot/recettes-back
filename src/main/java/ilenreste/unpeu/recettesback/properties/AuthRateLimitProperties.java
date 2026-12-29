@@ -17,6 +17,8 @@ import java.time.Duration;
  * @param resetRequestsPerEmail             reset e-mails asked for one address, from anywhere: what keeps the site from
  *                                          being used to flood someone's mailbox
  * @param resetApplicationsPerAddress       reset tokens tried from one address
+ * @param codeFailuresPerAccount            wrong second-factor codes for one account, from anywhere
+ * @param dailyCodeFailuresPerAccount       the same over a day: what makes guessing six digits hopeless
  */
 @ConfigurationProperties(prefix = "app.auth-rate-limit")
 public record AuthRateLimitProperties(
@@ -25,7 +27,9 @@ public record AuthRateLimitProperties(
         Allowance registrationsPerAddress,
         Allowance resetRequestsPerAddress,
         Allowance resetRequestsPerEmail,
-        Allowance resetApplicationsPerAddress
+        Allowance resetApplicationsPerAddress,
+        Allowance codeFailuresPerAccount,
+        Allowance dailyCodeFailuresPerAccount
 ) {
 
     /** {@code limit} events inside a rolling {@code window}. */

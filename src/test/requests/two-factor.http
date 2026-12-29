@@ -1,0 +1,141 @@
+### The second factor of an account, and the administration it opens
+### Covers: POST /auth/login, /auth/login/code, GET /users/two-factor, POST /users/two-factor/setup (three steps),
+###         /users/two-factor/recovery-codes, /users/two-factor/disable, POST /admin/session,
+###         and the X-Two-Factor-Code header of PUT /recipes/{id}
+###
+### The codes come from an authenticator application, so they are typed by hand here: replace every {{code}} by the one
+### the phone shows. A code works ONCE: wait for the next one between two steps. The server needs
+### TWO_FACTOR_ENCRYPTION_KEY (see .env.example), otherwise step 3 answers 503. See docs/two-factor.md.
+
+@baseUrl = http://localhost:8080
+@username = <a member's username>
+@password = <their password>
+@token = <the token answered by step 1, then by step 7, then by step 11>
+@setupToken = <the setupToken of step 3, then the one of step 5>
+@twoFactorToken = <the twoFactorToken answered by step 9>
+@code = 123456
+@recoveryCode = <one of the ten codes of step 5>
+@othersRecipeId = <a recipe the administrator did not write>
+
+### 1. Log in while no second factor is active -> 200, the token
+### An administrator, when ADMIN_TWO_FACTOR_REQUIRED=true -> 403 two-factor-setup-required: put its twoFactorToken in
+### @token and send {} in step 3
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "username": "{{username}}", "password": "{{password}}" }
+
+### 2. My second factor -> 200, active: false
+GET {{baseUrl}}/users/two-factor
+Authorization: Bearer {{token}}
+
+### 3. Step 1 of the setup -> 200, the secret to type in the application. Nothing is stored yet
+POST {{baseUrl}}/users/two-factor/setup
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "currentPassword": "{{password}}" }
+
+### 4. The same with a wrong password -> 403
+POST {{baseUrl}}/users/two-factor/setup
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "currentPassword": "not-this-one" }
+
+### 5. Step 2, the phone's first code -> 200, the ten recovery codes and a new setupToken
+### A wrong code -> 403 two-factor-code-invalid; more than 15 minutes after step 3 -> 409 two-factor-setup-expired
+POST {{baseUrl}}/users/two-factor/setup/verification
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "setupToken": "{{setupToken}}", "code": "{{code}}" }
+
+### 6. Step 3 with the setupToken of step 3 instead of the one of step 5 -> 409 two-factor-setup-expired
+POST {{baseUrl}}/users/two-factor/setup/completion
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "setupToken": "<the setupToken of step 3>" }
+
+### 7. Step 3 -> 200, active from now on, a new token, and an e-mail. Sent twice -> 409 two-factor-setup-expired
+POST {{baseUrl}}/users/two-factor/setup/completion
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "setupToken": "{{setupToken}}" }
+
+### 8. My second factor -> 200, active: true, recoveryCodesLeft: 10
+GET {{baseUrl}}/users/two-factor
+Authorization: Bearer {{token}}
+
+### 9. Log in again -> 403 two-factor-required, with a twoFactorToken valid 15 minutes
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "username": "{{username}}", "password": "{{password}}" }
+
+### 10. A wrong code -> 401 two-factor-code-invalid; the sixth in 5 minutes -> 429 with Retry-After
+POST {{baseUrl}}/auth/login/code
+Content-Type: application/json
+
+{ "twoFactorToken": "{{twoFactorToken}}", "code": "000000" }
+
+### 11. The right code -> 200, the token. The same code again -> 401 two-factor-code-invalid
+POST {{baseUrl}}/auth/login/code
+Content-Type: application/json
+
+{ "twoFactorToken": "{{twoFactorToken}}", "code": "{{code}}" }
+
+### 12. A recovery code instead -> 200, once
+POST {{baseUrl}}/auth/login/code
+Content-Type: application/json
+
+{ "twoFactorToken": "{{twoFactorToken}}", "code": "{{recoveryCode}}" }
+
+### 13. A twoFactorToken that is not one -> 401 two-factor-login-expired
+POST {{baseUrl}}/auth/login/code
+Content-Type: application/json
+
+{ "twoFactorToken": "x.y.z", "code": "{{code}}" }
+
+### 14. New recovery codes -> 200, the old ones stop working
+POST {{baseUrl}}/users/two-factor/recovery-codes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "code": "{{code}}" }
+
+### 15. As an administrator, after 15 minutes without an admin request -> 403 admin-session-closed
+GET {{baseUrl}}/admin/actions
+Authorization: Bearer {{token}}
+
+### 16. Reopen the administration -> 204, then step 15 answers 200. A recovery code here -> 403
+### An administrator without a second factor -> 409 two-factor-not-active; a member -> 403
+POST {{baseUrl}}/admin/session
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "code": "{{code}}" }
+
+### 17. As an administrator, change somebody else's recipe without a code -> 403 two-factor-code-required
+PUT {{baseUrl}}/recipes/{{othersRecipeId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "Titre corrigé" }
+
+### 18. The same with a code -> 200. With one already used -> 403 two-factor-code-invalid
+PUT {{baseUrl}}/recipes/{{othersRecipeId}}
+Authorization: Bearer {{token}}
+X-Two-Factor-Code: {{code}}
+Content-Type: application/json
+
+{ "title": "Titre corrigé" }
+
+### 19. Turn it off, as a member -> 204. Again -> 409 two-factor-not-active; an administrator -> 409 two-factor-mandatory
+POST {{baseUrl}}/users/two-factor/disable
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "code": "{{code}}" }

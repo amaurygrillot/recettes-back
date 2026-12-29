@@ -25,6 +25,9 @@ import java.util.List;
 @Configuration
 public class CorsConfig {
 
+    /** The code of a dangerous action, see docs/two-factor.md. */
+    private static final String TWO_FACTOR_CODE_HEADER = "X-Two-Factor-Code";
+
     @Bean
     CorsConfigurationSource corsConfigurationSource(CorsProperties properties) {
         CorsConfiguration policy = new CorsConfiguration();
@@ -32,7 +35,8 @@ public class CorsConfig {
         policy.setAllowedMethods(List.of(
                 HttpMethod.GET.name(), HttpMethod.POST.name(), HttpMethod.PUT.name(),
                 HttpMethod.DELETE.name(), HttpMethod.OPTIONS.name()));
-        policy.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT));
+        policy.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT,
+                TWO_FACTOR_CODE_HEADER));
         // Not readable from a cross-origin script unless exposed: Location is how a create is
         // followed, Retry-After is how a 429 or a 503 tells the client when to try again.
         policy.setExposedHeaders(List.of(HttpHeaders.LOCATION, HttpHeaders.RETRY_AFTER));

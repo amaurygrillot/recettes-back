@@ -19,7 +19,8 @@ Raised by (`UserEntity.revokeTokens()`):
 | « Log out everywhere » | `POST /users/logout-everywhere` (new, no body, 204) |
 
 Each ends **every** session of the account, the one of the request included: the client logs in again. An e-mail or
-username change does not (the password still guards the account), nor does an approval or a role change.
+username change does not (the password still guards the account), nor does an approval, a role change or a change to the
+second factor.
 
 What it costs: the lookup `AccountTokenValidator` already made to refuse a deleted account's token
 ([account-deletion.md](account-deletion.md)) now reads one column instead of testing that the row exists, so one
@@ -28,7 +29,8 @@ version could be stale.
 
 ### Rejected alternatives
 
-- **A deny-list of token ids (`jti`)**: a table that grows with every logout and must be purged, to revoke one token at a
+- **A deny-list of token ids (`jti`)** (tokens have one since the administration sessions of
+  [two-factor.md](two-factor.md), which changes nothing here): a table that grows with every logout and must be purged, to revoke one token at a
   time when what a member wants after a theft is to revoke them all.
 - **`credentialsChangedAt` compared to `iat`**: same effect, but a token issued in the same second as the change is
   ambiguous, and the clock of the machine enters the security check. A counter has neither problem.

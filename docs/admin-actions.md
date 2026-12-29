@@ -9,14 +9,15 @@ without anyone having to read the server's logs.
 One line of `admin_actions` per action: who (`actor_id`), what (`action_type`), on what (`target_id`), when, and whether
 it worked. The actions are the values of `AdminActionType`: approving or refusing a registration, changing or deleting
 **somebody else's** recipe, creating, changing or deleting a category, a tag or a unit, changing or deleting an
-ingredient.
+ingredient. Also a **wrong second-factor code** of an administrator, at the login (`LOGIN_CODE_REFUSED`) and when
+reopening the administration (`ADMIN_SPACE_CODE_REFUSED`): whoever typed it had the password, or the open session.
 
 Not recorded, because it is not administration: what an administrator does to their own recipes, and **creating** an
 ingredient, which any member may do. Reading is not recorded either.
 
 **A refused or failed action leaves a line too**, with the outcome `FAILURE`: a journal of successes only would hide the
 attempts. What never got as far as an action leaves none: a request the filter chain refuses (401, 403), a body that
-does not validate (400), and changing a recipe or deleting a reference row that does not exist (404).
+does not validate (400), a dangerous action sent without its code ([two-factor.md](two-factor.md)), and changing a recipe or deleting a reference row that does not exist (404).
 
 ## How it is written
 

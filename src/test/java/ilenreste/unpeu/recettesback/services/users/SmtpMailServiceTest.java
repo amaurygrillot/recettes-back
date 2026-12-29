@@ -146,6 +146,17 @@ class SmtpMailServiceTest {
     }
 
     @Test
+    void aSecondFactorNotice_saysWhatHappenedToIt() {
+        mailService.sendAccountChangeNotice("jane@example.com", Set.of(AccountChange.TWO_FACTOR_ENABLED,
+                AccountChange.TWO_FACTOR_DISABLED, AccountChange.TWO_FACTOR_PHONE));
+
+        assertThat(sent().getText())
+                .contains("- la double authentification, qui vient d'être activée ;\n")
+                .contains("- la double authentification, qui vient d'être désactivée ;\n")
+                .contains("- le téléphone qui donne tes codes de connexion.");
+    }
+
+    @Test
     void aNotice_doesNotThrow_whenDeliveryFails() {
         doThrow(new MailSendException("smtp down")).when(mailSender).send(any(SimpleMailMessage.class));
 

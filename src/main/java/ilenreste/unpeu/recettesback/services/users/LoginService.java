@@ -46,9 +46,9 @@ public class LoginService {
                     new UsernamePasswordAuthenticationToken(username, password));
             rateLimiter.recordLoginSuccess(username);
             requireApproved(authentication);
-            // A success is logged too (security audit SEC-009): "who logged in, from where" is the first question of
-            // a member reporting a hijacked account. By id, never by username (docs/security-logging.md).
-            log.info("Login succeeded for user {} from {}", userIdOf(authentication), clientAddress.currentAddress());
+            // Not "login succeeded": a code may still be asked for. SignInService logs that, once it is true.
+            // By id, never by username (docs/security-logging.md).
+            log.info("Password accepted for user {} from {}", userIdOf(authentication), clientAddress.currentAddress());
             return authentication;
         } catch (AuthenticationException failure) {
             // Not the username typed: it is sometimes the password, typed in the wrong field.

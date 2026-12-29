@@ -86,6 +86,16 @@ class CorsIntegrationTest {
         assertThat(response.getHeaders().getAccessControlAllowOrigin()).isEqualTo(ALLOWED_ORIGIN);
     }
 
+    /** The code of a dangerous action, see docs/two-factor.md. */
+    @Test
+    void preflight_allowsTheTwoFactorCodeHeader() {
+        ResponseEntity<String> response = preflight("/recipes/some-id", ALLOWED_ORIGIN, "DELETE",
+                "authorization, x-two-factor-code");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getAccessControlAllowHeaders()).contains("x-two-factor-code");
+    }
+
     /**
      * The photo of a list is fetched with {@code fetch} and an {@code Authorization} header, uploaded with a
      * multipart {@code PUT} and removed with a {@code DELETE}: the three preflights a browser sends for it, which

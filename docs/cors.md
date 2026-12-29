@@ -13,7 +13,7 @@ The policy is built by `CorsConfig` from the `CorsProperties` record and handed 
 |-------------------------|-----------------------------------------------------------------------------------------|
 | Allowed origins         | `app.cors.allowed-origins` — an explicit list, default `http://localhost:5173`          |
 | Methods                 | `GET`, `POST`, `PUT`, `DELETE`, `OPTIONS`                                               |
-| Request headers         | `Authorization`, `Content-Type`, `Accept`                                               |
+| Request headers         | `Authorization`, `Content-Type`, `Accept`, `X-Two-Factor-Code`                          |
 | Exposed response headers | `Location`, `Retry-After`                                                              |
 | Credentials             | not allowed (`Access-Control-Allow-Credentials` is never sent)                          |
 | Preflight cache         | `app.cors.max-age`, default `1h` (browsers cap it themselves — Chromium at 2 hours)     |

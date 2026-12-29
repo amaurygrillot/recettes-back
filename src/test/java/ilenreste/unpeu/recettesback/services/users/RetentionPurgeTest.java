@@ -14,9 +14,11 @@ class RetentionPurgeTest {
     private final RegistrationService registrationService = mock(RegistrationService.class);
     private final PasswordResetTokenService tokenService = mock(PasswordResetTokenService.class);
     private final AdminActionService adminActionService = mock(AdminActionService.class);
+    private final AdminSpace adminSpace = mock(AdminSpace.class);
     private final MovableClock clock = new MovableClock();
     private final RetentionPurge purge = new RetentionPurge(registrationService, tokenService,
-            adminActionService, new RetentionProperties(Duration.ofDays(30), Duration.ofDays(365), Duration.ofHours(1)),
+            adminActionService, adminSpace,
+            new RetentionProperties(Duration.ofDays(30), Duration.ofDays(365), Duration.ofHours(1)),
             clock);
 
     @Test
@@ -35,6 +37,13 @@ class RetentionPurgeTest {
         purge.purgeExpiredResetTokens();
 
         verify(tokenService).purgeExpiredBefore(clock.instant());
+    }
+
+    @Test
+    void purgesTheClosedAdministrations() {
+        purge.purgeClosedAdminSessions();
+
+        verify(adminSpace).purgeClosed();
     }
 
     @Test
