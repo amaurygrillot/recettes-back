@@ -156,6 +156,11 @@ list that is not visible (or not owned) answers `404`, the same as a list that d
 `GET /lists` ("my lists") is by nature the caller's own lists and queries by owner; it is not a visibility question and
 will not change when lists become public.
 
+### A hidden recipe
+
+A recipe an administrator hid stays in the lists of the others as a row that is `unavailable` and says nothing of it:
+[hidden-recipes.md](hidden-recipes.md#in-the-lists-of-others).
+
 ## The emoji rule
 
 The front's picker only offers common emojis (it is capped at an Emoji version well below the Unicode version of Java

@@ -24,6 +24,9 @@ import java.util.List;
  *                      its first entry is {@code coverMediaId}. Only ids: a thumbnail
  *                      is fetched per id, and the pictures' descriptions stay on
  *                      {@code GET /recipes/{id}}
+ * @param hiddenAt      when an administrator hid the recipe: only its author and the administrators get such a row
+ * @param unavailable   true for a recipe of a list that is hidden from the caller. Then only the id is given, so that
+ *                      it can be taken out of the list. See docs/hidden-recipes.md
  */
 public record RecipeSummaryResponse(
         String id,
@@ -33,6 +36,8 @@ public record RecipeSummaryResponse(
         List<CategoryResponse> categories,
         List<TagResponse> tags,
         RecipeAuthorResponse author,
-        Instant createdAt
+        Instant createdAt,
+        Instant hiddenAt,
+        boolean unavailable
 ) {
 }

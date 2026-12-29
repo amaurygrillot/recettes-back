@@ -94,7 +94,8 @@ class RecipeServiceTest {
                 categoriesRepository, categoryRelationsRepository, mock(TagsRepository.class),
                 mock(IngredientsRepository.class), mock(UnitsRepository.class),
                 mediaRepository, new ReferenceResolver(), categoryService, new ReferenceNameNormalizer(),
-                currentUserService, recipeListService, JournalFixtures.passThrough(), mock(DangerousActionGuard.class),
+                currentUserService, recipeListService,
+                new RecipeVisibility(currentUserService, recipesRepository), JournalFixtures.passThrough(), mock(DangerousActionGuard.class),
                 new RecipeMapper(new ReferenceMapper()),
                 mock(jakarta.persistence.EntityManager.class));
     }
@@ -127,17 +128,21 @@ class RecipeServiceTest {
                 direction);
     }
 
+    private static Sort byTitle(Sort.Direction direction) {
+        return Sort.by(new Sort.Order(direction, "v.title").nullsLast(), Sort.Order.asc("id"));
+    }
+
     private Sort sortUsed() {
         ArgumentCaptor<Pageable> used = ArgumentCaptor.forClass(Pageable.class);
         verify(recipesRepository).searchIds(any(), any(), any(), anyBoolean(), any(), any(), anyLong(), any(), any(),
-                anyLong(), any(), used.capture());
+                anyLong(), any(), any(), anyBoolean(), anyBoolean(), used.capture());
         return used.getValue().getSort();
     }
 
     /** The search query finds nothing, so what a test asserts on is what the service asked it. */
     private void givenNoRecipeMatches(Pageable pageable) {
         when(recipesRepository.searchIds(any(), any(), any(), anyBoolean(), any(), any(), anyLong(), any(), any(),
-                anyLong(), any(), any())).thenReturn(Page.empty(pageable));
+                anyLong(), any(), any(), anyBoolean(), anyBoolean(), any())).thenReturn(Page.empty(pageable));
     }
 
     /**
@@ -152,7 +157,7 @@ class RecipeServiceTest {
         Pageable pageable = PageRequest.of(0, 20);
         List<String> pageOfIds = List.of("r-1", "r-2", "r-3");
         when(recipesRepository.searchIds(any(), any(), any(), anyBoolean(), any(), any(), anyLong(), any(), any(),
-                anyLong(), any(), any())).thenReturn(new PageImpl<>(pageOfIds, pageable, 3));
+                anyLong(), any(), any(), anyBoolean(), anyBoolean(), any())).thenReturn(new PageImpl<>(pageOfIds, pageable, 3));
         // Deliberately shuffled, the way a database is free to return them.
         when(recipesRepository.findAllForSummary(pageOfIds)).thenReturn(List.of(
                 recipe("r-3", "u-1", "Third"),
@@ -179,7 +184,7 @@ class RecipeServiceTest {
         // Blank category criteria are no category filter at all: the flag is off, and the taxonomy
         // is not even consulted.
         verify(recipesRepository).searchIds(eq(null), eq(null), eq(null), eq(false), eq(Set.of()),
-                eq(Set.of()), eq(0L), eq(null), eq(Set.of()), eq(0L), eq(null), any(Pageable.class));
+                eq(Set.of()), eq(0L), eq(null), eq(Set.of()), eq(0L), eq(null), any(), anyBoolean(), anyBoolean(), any(Pageable.class));
         verifyNoInteractions(categoryService);
     }
 
@@ -195,7 +200,7 @@ class RecipeServiceTest {
                 pageable);
 
         verify(recipesRepository).searchIds(eq(null), eq(null), eq(null), eq(false), eq(Set.of()),
-                eq(Set.of()), eq(0L), eq("vegetarien"), eq(Set.of()), eq(0L), eq(null), any(Pageable.class));
+                eq(Set.of()), eq(0L), eq("vegetarien"), eq(Set.of()), eq(0L), eq(null), any(), anyBoolean(), anyBoolean(), any(Pageable.class));
     }
 
     /**
@@ -214,7 +219,7 @@ class RecipeServiceTest {
                 pageable);
 
         verify(recipesRepository).searchIds(eq(null), eq(null), eq(null), eq(false), eq(Set.of()),
-                eq(Set.of()), eq(0L), eq(null), eq(Set.of("farine", "pommes")), eq(2L), eq(null), any(Pageable.class));
+                eq(Set.of()), eq(0L), eq(null), eq(Set.of("farine", "pommes")), eq(2L), eq(null), any(), anyBoolean(), anyBoolean(), any(Pageable.class));
     }
 
     /** Same reasoning as for the ingredients: the tag filter is an AND, counted against the distinct ids. */
@@ -230,7 +235,7 @@ class RecipeServiceTest {
                 pageable);
 
         verify(recipesRepository).searchIds(eq(null), eq(null), eq(null), eq(false), eq(Set.of()),
-                eq(Set.of("rapide", "vegetarien")), eq(2L), eq(null), eq(Set.of()), eq(0L), eq(null), any(Pageable.class));
+                eq(Set.of("rapide", "vegetarien")), eq(2L), eq(null), eq(Set.of()), eq(0L), eq(null), any(), anyBoolean(), anyBoolean(), any(Pageable.class));
     }
 
     /**
@@ -250,7 +255,7 @@ class RecipeServiceTest {
 
         verify(recipesRepository).searchIds(eq(null), eq(null), eq(null), eq(true),
                 eq(Set.of("desserts", "tartes", "tartes-aux-pommes")), eq(Set.of()), eq(0L), eq(null),
-                eq(Set.of()), eq(0L), eq(null), any(Pageable.class));
+                eq(Set.of()), eq(0L), eq(null), any(), anyBoolean(), anyBoolean(), any(Pageable.class));
     }
 
     @Test
@@ -264,7 +269,7 @@ class RecipeServiceTest {
 
         verify(categoryService).findMatchingIds("desserts", null, false);
         verify(recipesRepository).searchIds(eq(null), eq(null), eq(null), eq(true), eq(Set.of("desserts")),
-                eq(Set.of()), eq(0L), eq(null), eq(Set.of()), eq(0L), eq(null), any(Pageable.class));
+                eq(Set.of()), eq(0L), eq(null), eq(Set.of()), eq(0L), eq(null), any(), anyBoolean(), anyBoolean(), any(Pageable.class));
     }
 
     /**
@@ -283,7 +288,7 @@ class RecipeServiceTest {
                 pageable);
 
         verify(recipesRepository).searchIds(eq(null), eq(null), eq(null), eq(true), eq(Set.of()),
-                eq(Set.of()), eq(0L), eq(null), eq(Set.of()), eq(0L), eq(null), any(Pageable.class));
+                eq(Set.of()), eq(0L), eq(null), eq(Set.of()), eq(0L), eq(null), any(), anyBoolean(), anyBoolean(), any(Pageable.class));
     }
 
     @Test
@@ -299,8 +304,8 @@ class RecipeServiceTest {
 
         ArgumentCaptor<Pageable> used = ArgumentCaptor.forClass(Pageable.class);
         verify(recipesRepository).searchIds(any(), any(), any(), anyBoolean(), any(), any(), anyLong(), any(), any(),
-                anyLong(), any(), used.capture());
-        assertThat(used.getValue().getSort()).isEqualTo(Sort.by(Sort.Direction.ASC, "title"));
+                anyLong(), any(), any(), anyBoolean(), anyBoolean(), used.capture());
+        assertThat(used.getValue().getSort()).isEqualTo(byTitle(Sort.Direction.ASC));
         // Page number and size still come from the Pageable; only the ordering is taken over.
         assertThat(used.getValue().getPageNumber()).isEqualTo(2);
         assertThat(used.getValue().getPageSize()).isEqualTo(5);
@@ -315,7 +320,7 @@ class RecipeServiceTest {
 
         ArgumentCaptor<Pageable> used = ArgumentCaptor.forClass(Pageable.class);
         verify(recipesRepository).searchIds(any(), any(), any(), anyBoolean(), any(), any(), anyLong(), any(), any(),
-                anyLong(), any(), used.capture());
+                anyLong(), any(), any(), anyBoolean(), anyBoolean(), used.capture());
         assertThat(used.getValue().getSort()).isEqualTo(Sort.by(Sort.Direction.DESC, "createdAt"));
     }
 
@@ -329,7 +334,7 @@ class RecipeServiceTest {
         org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(recipeListService, recipesRepository);
         inOrder.verify(recipeListService).requireVisible("list-1");
         inOrder.verify(recipesRepository).searchIds(any(), any(), any(), anyBoolean(), any(), any(), anyLong(),
-                any(), any(), anyLong(), eq("list-1"), any(Pageable.class));
+                any(), any(), anyLong(), eq("list-1"), any(), anyBoolean(), anyBoolean(), any(Pageable.class));
     }
 
     /** The visibility rule has one home. Here it is a 401 or a 404 from that service, and no query runs. */
@@ -375,10 +380,10 @@ class RecipeServiceTest {
 
         ArgumentCaptor<Pageable> used = ArgumentCaptor.forClass(Pageable.class);
         verify(recipesRepository, org.mockito.Mockito.times(2)).searchIds(any(), any(), any(), anyBoolean(), any(),
-                any(), anyLong(), any(), any(), anyLong(), any(), used.capture());
+                any(), anyLong(), any(), any(), anyLong(), any(), any(), anyBoolean(), anyBoolean(), used.capture());
         assertThat(used.getAllValues()).extracting(Pageable::getSort).containsExactly(
                 Sort.by(Sort.Direction.ASC, "e.addedAt").and(Sort.by(Sort.Direction.ASC, "id")),
-                Sort.by(Sort.Direction.DESC, "title"));
+                byTitle(Sort.Direction.DESC));
     }
 
     /** There is no entry whose date it could mean, so this is the caller's mistake: a 400, not a 500. */
@@ -406,7 +411,7 @@ class RecipeServiceTest {
     @Test
     void reportsAnUnknownRecipeAsNotFound() {
         when(recipesRepository.findById("ghost")).thenReturn(Optional.empty());
-        when(recipesRepository.findAuthorIdById("ghost")).thenReturn(Optional.empty());
+        when(recipesRepository.findVisibleAuthorId(eq("ghost"), any(), anyBoolean())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> recipeService.findById("ghost"))
                 .isInstanceOf(ResourceNotFoundException.class);
@@ -471,9 +476,9 @@ class RecipeServiceTest {
 
     @Test
     void deletesWithoutLoadingTheRecipe() {
-        // findAuthorIdById checks permission and existence in one scalar query; DELETE has no need
+        // findVisibleAuthorId checks permission and existence in one scalar query; DELETE has no need
         // to materialise a recipe that is about to be thrown away.
-        when(recipesRepository.findAuthorIdById("r-1")).thenReturn(Optional.of("u-1"));
+        when(recipesRepository.findVisibleAuthorId(eq("r-1"), any(), anyBoolean())).thenReturn(Optional.of("u-1"));
         when(currentUserService.currentUserId()).thenReturn(Optional.of("u-1"));
 
         recipeService.delete("r-1", FROM_THE_SITE);
@@ -484,7 +489,7 @@ class RecipeServiceTest {
 
     @Test
     void refusesToLetANonAuthorDeleteARecipe() {
-        when(recipesRepository.findAuthorIdById("r-1")).thenReturn(Optional.of("u-1"));
+        when(recipesRepository.findVisibleAuthorId(eq("r-1"), any(), anyBoolean())).thenReturn(Optional.of("u-1"));
         when(currentUserService.currentUserId()).thenReturn(Optional.of("someone-else"));
         when(currentUserService.isAdmin()).thenReturn(false);
 
@@ -509,7 +514,7 @@ class RecipeServiceTest {
         MediaEntity first = media("media-1");
         MediaEntity second = media("media-2");
         MediaEntity third = media("media-3");
-        when(mediaRepository.findAllPublicById(any())).thenAnswer(invocation -> {
+        when(mediaRepository.findAllVisibleById(any(), any(), anyBoolean())).thenAnswer(invocation -> {
             Collection<String> ids = invocation.getArgument(0);
             return Stream.of(first, second, third)
                     .filter(entity -> ids.contains(entity.getId()))
@@ -561,7 +566,7 @@ class RecipeServiceTest {
         category.setId("cat-1");
         category.setName("Dessert");
         when(categoriesRepository.findAllById(any())).thenReturn(List.of(category));
-        when(mediaRepository.findAllPublicById(any())).thenReturn(List.of());
+        when(mediaRepository.findAllVisibleById(any(), any(), anyBoolean())).thenReturn(List.of());
         when(currentUserService.currentUserId()).thenReturn(Optional.of("u-1"));
 
         CreateRecipeRequest request = new CreateRecipeRequest("Tarte", null, null, null,

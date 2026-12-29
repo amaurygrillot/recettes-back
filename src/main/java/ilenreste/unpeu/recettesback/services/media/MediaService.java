@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -391,8 +392,9 @@ public class MediaService {
     }
 
     /**
-     * The bytes to serve for one media id and variant, <strong>for a public id</strong>: a list's own photo is not
-     * found here, whoever asks, and answers exactly like an id that does not exist.
+     * The bytes to serve for one media id and variant, <strong>for an id this caller may see</strong>: a list's own
+     * photo is not found here, whoever asks, nor is the picture of a recipe hidden from the caller. Both answer exactly
+     * like an id that does not exist.
      *
      * @throws ResourceNotFoundException if there is no such public row, <em>or</em> the row
      *                                   exists but its file does not. The second case is real:
@@ -401,8 +403,15 @@ public class MediaService {
      *                                   a 404 rather than a 500
      */
     public StoredMedia load(String id, MediaVariant variant) {
-        MediaEntity media = mediaRepository.findPublicById(id)
+        Optional<MediaEntity> forAnyone = mediaRepository.findPublicById(id);
+        if (forAnyone.isPresent()) {
+            return open(forAnyone.get(), variant).readableByAnyone();
+        }
+        // Rare: the picture of a recipe an administrator hid, asked for by its author or an administrator.
+        MediaEntity media = currentUserService.currentUserId()
+                .flatMap(viewerId -> mediaRepository.findVisibleById(id, viewerId, currentUserService.isAdmin()))
                 .orElseThrow(() -> ResourceNotFoundException.of("media", id));
+        log.debug("Serving media {} of a hidden recipe", id);
         return open(media, variant);
     }
 
@@ -419,7 +428,7 @@ public class MediaService {
 
         String extension = ImageFormat.fromContentType(media.getContentType()).extension();
         return new StoredMedia(resource, media.getContentType(),
-                "%s.%s".formatted(media.getId(), extension), entityTagFor(media, variant));
+                "%s.%s".formatted(media.getId(), extension), entityTagFor(media, variant), false);
     }
 
     /**

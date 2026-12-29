@@ -28,6 +28,9 @@ public class MediaController implements MediaApi {
     /** Safe only because content is immutable per id: see {@link #downloadMedia}. */
     private static final CacheControl PUBLIC_IMMUTABLE = CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable();
 
+    /** The picture of a hidden recipe, for its author and the administrators: no shared cache may keep it. */
+    private static final CacheControl PRIVATE = CacheControl.noCache().cachePrivate();
+
     private final MediaService mediaService;
 
     public MediaController(MediaService mediaService) {
@@ -58,8 +61,8 @@ public class MediaController implements MediaApi {
     }
 
     /**
-     * Serves the stored bytes. Public, since recipes are public — except a recipe list's own photo, which answers 404
-     * here like an id that does not exist ({@code MediaService.load}).
+     * Serves the stored bytes. Public, since recipes are public — except a recipe list's own photo and the pictures of a
+     * recipe hidden from the caller, which answer 404 here like an id that does not exist ({@code MediaService.load}).
      * <p>
      * The headers are built by {@link MediaResponses}, shared with the list photo. Five things about this response
      * are load-bearing:
@@ -104,6 +107,6 @@ public class MediaController implements MediaApi {
     public ResponseEntity<Resource> downloadMedia(String id, String variant, WebRequest webRequest) {
         StoredMedia media = mediaService.load(id, MediaVariant.from(variant));
         log.debug("Serving media {} ({})", id, variant);
-        return MediaResponses.download(media, PUBLIC_IMMUTABLE, webRequest);
+        return MediaResponses.download(media, media.forAnyone() ? PUBLIC_IMMUTABLE : PRIVATE, webRequest);
     }
 }

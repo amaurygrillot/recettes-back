@@ -52,7 +52,7 @@ public class UnitService extends AbstractReferenceService<UnitEntity, UnitRespon
     }
 
     @Override
-    protected boolean isUsed(String id) {
+    protected boolean isNeededByRecipes(String id) {
         return recipesRepository.isUnitUsed(id);
     }
 

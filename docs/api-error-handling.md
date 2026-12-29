@@ -37,7 +37,7 @@ In a new `exceptions` package, all extending `RuntimeException` so services stay
 |-------------------------------|--------|------------------------------------------------------------------------|
 | `ResourceNotFoundException`   | 404    | the resource named in the **path** does not exist                      |
 | `InvalidReferenceException`   | 400    | an id **inside the request body** references something that does not exist |
-| `ResourceConflictException`   | 409    | the request conflicts with existing state (duplicate name, in-use delete) |
+| `ResourceConflictException`   | 409    | the request conflicts with existing state (duplicate name, a unit or an ingredient still in use) |
 | `ForbiddenOperationException` | 403    | authenticated, but not allowed — non-author editing a recipe            |
 
 ### Why a body reference is 400 and not 404

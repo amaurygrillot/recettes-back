@@ -305,6 +305,12 @@ Whatever an administrator does to the shared vocabulary, to an account or to som
 new administrator's action needs its `AdminActionType`. The journal holds ids and never a username or a title. See
 [docs/admin-actions.md](docs/admin-actions.md).
 
+### Hidden recipes
+
+An administrator can hide a recipe: it then exists only for its author and the administrators. A new query or route that
+shows recipes, or their pictures, to members must ask `RecipeVisibility` or state its rule. See
+[docs/hidden-recipes.md](docs/hidden-recipes.md).
+
 ### Members
 
 `MemberService` is what an administrator does to an account. Every such change starts with `AdminChanges.begin`, which

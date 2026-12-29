@@ -78,6 +78,7 @@ public class RecipeService {
     private final ReferenceNameNormalizer normalizer;
     private final CurrentUserService currentUserService;
     private final RecipeListService recipeListService;
+    private final RecipeVisibility visibility;
     private final AdminActionJournal journal;
     private final DangerousActionGuard dangerousActionGuard;
     private final RecipeMapper mapper;
@@ -95,6 +96,7 @@ public class RecipeService {
                          ReferenceResolver referenceResolver, CategoryService categoryService,
                          ReferenceNameNormalizer normalizer,
                          CurrentUserService currentUserService, RecipeListService recipeListService,
+                         RecipeVisibility visibility,
                          AdminActionJournal journal, DangerousActionGuard dangerousActionGuard,
                          RecipeMapper mapper, EntityManager entityManager) {
         this.recipesRepository = recipesRepository;
@@ -109,6 +111,7 @@ public class RecipeService {
         this.normalizer = normalizer;
         this.currentUserService = currentUserService;
         this.recipeListService = recipeListService;
+        this.visibility = visibility;
         this.journal = journal;
         this.dangerousActionGuard = dangerousActionGuard;
         this.mapper = mapper;
@@ -148,6 +151,9 @@ public class RecipeService {
      * A {@code listId} is the one criterion that is not public: {@link RecipeListService#requireVisible} runs
      * first, so an anonymous caller is a 401 and a list that is not the caller's is a 404 before any recipe is
      * looked at. Whether a list is visible is that service's rule alone; this method never inspects an owner.
+     * <p>
+     * A recipe an administrator hid is not found by anyone but its author and the administrators, except in the whole
+     * content of a list, where it is a row that says nothing of it: docs/hidden-recipes.md.
      */
     @Transactional(readOnly = true)
     public Page<RecipeSummaryResponse> search(RecipeSearchRequest request, Pageable pageable) {
@@ -172,9 +178,17 @@ public class RecipeService {
                 ingredientIds,
                 ingredientIds.size(),
                 listId,
+                visibility.viewerId(),
+                visibility.seesHidden(),
+                listId != null && !request.hasOtherCriterionThanList(),
                 sorted);
+        return summariesOf(idPage);
+    }
+
+    /** One page of recipe ids as summaries, in the same order. */
+    Page<RecipeSummaryResponse> summariesOf(Page<String> idPage) {
         if (idPage.isEmpty()) {
-            return Page.empty(sorted);
+            return Page.empty(idPage.getPageable());
         }
 
         Map<String, RecipeEntity> byId = recipesRepository.findAllForSummary(idPage.getContent()).stream()
@@ -184,10 +198,12 @@ public class RecipeService {
         List<RecipeSummaryResponse> ordered = idPage.getContent().stream()
                 .map(byId::get)
                 .filter(Objects::nonNull)
-                .map(recipe -> mapper.toSummary(recipe, categoryParentIds))
+                .map(recipe -> visibility.isVisible(recipe)
+                        ? mapper.toSummary(recipe, categoryParentIds)
+                        : mapper.toUnavailable(recipe))
                 .toList();
 
-        return new PageImpl<>(ordered, sorted, idPage.getTotalElements());
+        return new PageImpl<>(ordered, idPage.getPageable(), idPage.getTotalElements());
     }
 
     @Transactional(readOnly = true)
@@ -270,8 +286,7 @@ public class RecipeService {
      */
     @Transactional
     public void delete(String id, AdminProof proof) {
-        String authorId = recipesRepository.findAuthorIdById(id)
-                .orElseThrow(() -> ResourceNotFoundException.of("recipe", id));
+        String authorId = visibility.requireVisible(id);
         requireAuthorOrAdmin(authorId, id);
 
         administerUnlessOwn(authorId, AdminActionType.RECIPE_DELETED, id, proof, () -> {
@@ -343,6 +358,7 @@ public class RecipeService {
 
     private RecipeEntity loadRecipe(String id) {
         return recipesRepository.findById(id)
+                .filter(visibility::isVisible)
                 .orElseThrow(() -> ResourceNotFoundException.of("recipe", id));
     }
 
@@ -502,7 +518,7 @@ public class RecipeService {
     private Map<String, MediaEntity> resolveMedia(String field, List<RecipePictureRequest> pictures) {
         return referenceResolver.resolve(field,
                 new ArrayList<>(pictures.stream().map(RecipePictureRequest::mediaId).toList()),
-                mediaRepository::findAllPublicById);
+                ids -> mediaRepository.findAllVisibleById(ids, visibility.viewerId(), visibility.seesHidden()));
     }
 
     /**

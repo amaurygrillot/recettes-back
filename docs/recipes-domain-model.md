@@ -532,25 +532,24 @@ SQL log shows an actual problem — batch fetching is the version that does not 
 
 ```java
 
-@Query("SELECT r.author.id FROM RecipeEntity r WHERE r.id = :id")
-Optional<String> findAuthorIdById(@Param("id") String id);
+@Query("""
+        SELECT r.author.id FROM RecipeEntity r
+        WHERE r.id = :id AND (r.hiddenAt IS NULL OR :seesHidden = TRUE OR r.author.id = :viewerId)
+        """)
+Optional<String> findVisibleAuthorId(@Param("id") String id, @Param("viewerId") String viewerId,
+                                     @Param("seesHidden") boolean seesHidden);
 ```
 
 `PUT` needs the whole entity anyway, but `DELETE` does not — this checks permission and existence in one scalar query
-without materialising a recipe that is about to be thrown away. An empty `Optional` is the 404; a mismatch is the 403.
+without materialising a recipe that is about to be thrown away. An empty `Optional` is the 404, also for a
+recipe hidden from the caller ([hidden-recipes.md](hidden-recipes.md)); a mismatch is the 403.
 
 #### Reference-usage checks (the 409-on-delete rule)
 
-All four live here rather than on the reference repositories, because they all ask the same question — "does any recipe
+They live here rather than on the reference repositories, because they all ask the same question — "does any recipe
 still point at this?" — and keeping them together is what stops a fifth variant being invented later.
 
 ```java
-
-@Query("SELECT COUNT(r) > 0 FROM RecipeEntity r JOIN r.categories c WHERE c.id = :categoryId")
-boolean isCategoryUsed(@Param("categoryId") String categoryId);
-
-@Query("SELECT COUNT(r) > 0 FROM RecipeEntity r JOIN r.tags t WHERE t.id = :tagId")
-boolean isTagUsed(@Param("tagId") String tagId);
 
 @Query("""
         SELECT COUNT(ri) > 0 FROM RecipeEntity r
@@ -624,7 +623,7 @@ List<MediaEntity> findOrphans(@Param("threshold") Instant threshold);
 ```
 
 The fourth probe is the photo of a recipe list, which a list references and which must never be swept. Two more queries
-live next to it, `findPublicById` and `findAllPublicById`, which are the ones **public code** uses to resolve a media id —
+live next to it, `findPublicById` and `findAllVisibleById`, which are the ones **public code** uses to resolve a media id —
 the same `NOT EXISTS` on the list's reference — so that a list photo's id is never served by `GET /media/{id}` nor accepted as
 a recipe's picture or an ingredient's icon ([media-storage.md](media-storage.md#a-kind-of-media-that-is-private-the-photo-of-a-list)).
 
@@ -814,7 +813,7 @@ categories.
 | GET    | `/categories`       | public            | 200     | flat, every level                                |
 | POST   | `/categories`       | `ADMIN`           | 201     | 409 on duplicate, 400 on an unknown parent       |
 | PUT    | `/categories/{id}`  | `ADMIN`           | 200     | 400 on a cycle                                   |
-| DELETE | `/categories/{id}`  | `ADMIN`           | 204     | 409 if in use **or** if it still has children    |
+| DELETE | `/categories/{id}`  | `ADMIN`           | 204     | 409 if it still has children                     |
 
 Categories carry three further read routes — `/categories/hierarchy`, `/categories/{id}/subcategories` and
 `/categories/{id}/parent-categories` — documented in [category-hierarchy.md](category-hierarchy.md).
@@ -825,7 +824,7 @@ cannot.
 | GET    | `/tags`             | public            | 200     |                                                  |
 | POST   | `/tags`             | `ADMIN`           | 201     | 409 on duplicate                                 |
 | PUT    | `/tags/{id}`        | `ADMIN`           | 200     |                                                  |
-| DELETE | `/tags/{id}`        | `ADMIN`           | 204     | 409 if in use                                    |
+| DELETE | `/tags/{id}`        | `ADMIN`           | 204     | the recipes that have it lose it                 |
 | GET    | `/units`            | public            | 200     |                                                  |
 | POST   | `/units`            | `ADMIN`           | 201     | 409 on duplicate                                 |
 | PUT    | `/units/{id}`       | `ADMIN`           | 200     |                                                  |
@@ -836,8 +835,11 @@ and deleting** are admin-only. Renaming a shared row silently rewrites every rec
 would orphan them; that is a different kind of power from adding a missing row. Flagged because you specified only the
 create side.
 
-Deleting reference data that is still referenced returns **409 Conflict**, never a cascade. Silently gutting other
-people's recipes because an admin tidied the tag list is not an acceptable side effect of a DELETE.
+**Deleting a category or a tag takes it off the recipes that have it** (decided on 2026-12-29; it used to be a 409). The
+administrator is told how many before confirming, by `GET /admin/vocabulary/usage`, and the recipes stay whole otherwise.
+A recipe may be left without any category, although one is required to write it: it is still found by everything else, and
+its author picks another one at their next edit. **A unit or an ingredient still used is a 409**: a quantity means nothing
+without its unit, and a line nothing without its ingredient.
 
 ### Media — `/media`
 

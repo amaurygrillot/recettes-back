@@ -111,8 +111,17 @@ public class RecipeEntity {
     private UserEntity updatedBy;
 
     /**
-     * At least one, enforced at the API layer by {@code @NotEmpty} since a join
-     * table cannot express a minimum cardinality. No ordering column: unlike
+     * When an administrator hid the recipe, or null. Read only here: saving a recipe must neither show it again nor
+     * lose a hiding decided meanwhile, so only {@code RecipesRepository.hide} and {@code show} write it. See
+     * docs/hidden-recipes.md.
+     */
+    @Column(insertable = false, updatable = false)
+    private Instant hiddenAt;
+
+    /**
+     * At least one when it is written, enforced at the API layer by {@code @NotEmpty} since a join
+     * table cannot express a minimum cardinality. None is possible afterwards: an administrator
+     * deleting a category takes it off the recipes that have it. No ordering column: unlike
      * steps there is no meaningful "first" category, and the API sorts by name
      * so the output is at least stable.
      * <p>

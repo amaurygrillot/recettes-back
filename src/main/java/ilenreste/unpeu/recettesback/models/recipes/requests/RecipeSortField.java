@@ -30,9 +30,10 @@ public enum RecipeSortField {
     /**
      * Alphabetical. Case-sensitive, because PostgreSQL sorts by the database
      * collation and forcing {@code LOWER(title)} here would throw away any index
-     * a future deployment adds for exactly this order.
+     * a future deployment adds for exactly this order. By the title the caller may see: see
+     * {@code RecipesRepository.searchIds}.
      */
-    TITLE("title"),
+    TITLE("v.title"),
 
     /**
      * When the recipe was added to the list named by {@code listId} — the one sort that is not a column of the

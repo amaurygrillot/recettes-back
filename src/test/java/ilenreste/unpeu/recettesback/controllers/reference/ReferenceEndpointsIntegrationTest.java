@@ -177,17 +177,18 @@ class ReferenceEndpointsIntegrationTest {
     }
 
     @Test
-    void refusesToDeleteACategoryARecipeStillPointsAt() {
+    void deletingACategory_takesItOffItsRecipes_whoseNumberIsKnownBefore() {
         String categoryId = createCategoryAsAdmin(unique("dessert"));
         attachRecipeTo(categoryId);
+        assertThat(restTemplate.exchange("/admin/vocabulary/usage", HttpMethod.GET, body(null, adminToken),
+                String.class).getBody()).contains("\"%s\":1".formatted(categoryId));
 
         ResponseEntity<String> response = restTemplate.exchange("/categories/" + categoryId,
                 HttpMethod.DELETE, body(null, adminToken), String.class);
 
-        // 409 and never a cascade: an admin tidying the category list must not silently gut
-        // other people's recipes.
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(categoriesRepository.findById(categoryId)).isPresent();
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        createdCategoryIds.remove(categoryId);
+        assertThat(categoriesRepository.findById(categoryId)).isEmpty();
     }
 
     /**

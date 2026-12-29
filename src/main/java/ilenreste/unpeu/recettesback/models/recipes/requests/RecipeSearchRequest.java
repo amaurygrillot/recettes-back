@@ -6,8 +6,10 @@ import jakarta.validation.constraints.Size;
 import org.springframework.data.domain.Sort;
 import org.springframework.util.StringUtils;
 
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The criteria {@code GET /recipes} accepts, bound from the query string.
@@ -234,6 +236,12 @@ public record RecipeSearchRequest(
                 .collect(Collectors.toUnmodifiableSet());
     }
 
+    /** Whether anything but {@link #listId} narrows the search: without it, the answer is the whole content of a list. */
+    public boolean hasOtherCriterionThanList() {
+        return Stream.of(title(), authorId(), authorName(), categoryId(), categoryName(), tagName())
+                .anyMatch(Objects::nonNull) || !tagIds().isEmpty() || !ingredientIds().isEmpty();
+    }
+
     /** A blank query parameter means "no filter", not "match the empty string". */
     private static String absentIfBlank(String value) {
         return StringUtils.hasText(value) ? value : null;
@@ -264,10 +272,16 @@ public record RecipeSearchRequest(
             throw new InvalidInputException("sortBy=ADDED_AT needs a listId: it orders by when a recipe was added to that list.");
         }
         Sort sort = Sort.by(direction == null ? DEFAULT_DIRECTION : direction, field.property());
+        if (field == RecipeSortField.TITLE) {
+            // A recipe hidden from the caller has no title for them: last, whichever the direction.
+            sort = Sort.by(sort.stream().map(Sort.Order::nullsLast).toList());
+        }
         // Entries added at the same instant (a bulk insert, a seed) would otherwise page in an unspecified order, so a
         // recipe could show up on two pages and another on none. The recipe id breaks the tie the same way the cover
-        // mosaic does, which keeps the two views of one list in step. The other sorts keep their historical behaviour.
-        return field == RecipeSortField.ADDED_AT ? sort.and(Sort.by(Sort.Direction.ASC, "id")) : sort;
+        // mosaic does, which keeps the two views of one list in step. The hidden recipes of a list tie the same way when
+        // sorted by title. The other sorts keep their historical behaviour.
+        boolean mayTie = field == RecipeSortField.ADDED_AT || field == RecipeSortField.TITLE;
+        return mayTie ? sort.and(Sort.by(Sort.Direction.ASC, "id")) : sort;
     }
 
 }

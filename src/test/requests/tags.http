@@ -2,8 +2,8 @@
 ### Covers: GET /tags, GET /tags/{id}, POST /tags, PUT /tags/{id}, DELETE /tags/{id}
 ###
 ### Tags are open-ended facets (vegetarien, sans gluten, rapide, Noel). Structurally identical
-### to categories - same admin-only writes, same normalized-name conflict rule, same 409 on
-### deleting one still in use. The reasoning behind each status is spelled out once in
+### to categories - same admin-only writes, same normalized-name conflict rule, and
+### deleting one takes it off its recipes. The reasoning behind each status is spelled out once in
 ### categories.http; this file walks the flow with tag-shaped data.
 ###
 ### The only real difference is a product decision: a recipe must have at least one category
@@ -119,14 +119,14 @@ Authorization: Bearer {{adminToken}}
     });
 %}
 
-### 9. Delete a tag a recipe still uses -> 409 Conflict
+### 9. Delete a tag a recipe still uses -> 204, and the recipe loses it
 ### Create a recipe carrying a tag first (recipes.http), then paste that tag id here.
 @usedTagId = paste-a-tag-id-that-a-recipe-references
 DELETE {{baseUrl}}/tags/{{usedTagId}}
 Authorization: Bearer {{adminToken}}
 
 > {%
-    client.test("Returns 409", function () {
-        client.assert(response.status === 409, "Expected 409 but got " + response.status);
+    client.test("Returns 204", function () {
+        client.assert(response.status === 204, "Expected 204 but got " + response.status);
     });
 %}

@@ -164,20 +164,6 @@ class CategoryServiceTest {
     }
 
     @Test
-    void refusesToDeleteACategoryStillUsedByARecipe() {
-        // 409, never a cascade. Silently gutting other people's recipes because an admin tidied the
-        // category list is not an acceptable side effect of a DELETE.
-        CategoryEntity entity = given("cat-1", "Dessert", "dessert", "cat-1");
-        when(recipesRepository.isCategoryUsed("cat-1")).thenReturn(true);
-
-        assertThatThrownBy(() -> categoryService.delete("cat-1"))
-                .isInstanceOf(ResourceConflictException.class)
-                .hasMessageContaining("still used");
-
-        verify(categoriesRepository, never()).delete(entity);
-    }
-
-    @Test
     void refusesToDeleteACategoryThatStillHasSubcategories() {
         // Otherwise the children's edges would name a row that no longer exists: a subtree
         // unreachable from any root and invisible to every hierarchy query.
@@ -190,19 +176,20 @@ class CategoryServiceTest {
                 .hasMessageContaining("subcategories");
 
         verify(categoriesRepository, never()).delete(any());
+        verify(recipesRepository, never()).removeCategoryFromAll(anyString());
         verify(relationsRepository, never()).deleteById(anyString());
     }
 
     @Test
-    void deletesACategoryNoRecipeReferences_alongWithItsOwnEdge() {
+    void deletesACategory_takenOffItsRecipes_alongWithItsOwnEdge() {
         CategoryEntity entity = given("cat-1", "Dessert", "dessert", "cat-1");
-        when(recipesRepository.isCategoryUsed("cat-1")).thenReturn(false);
         when(relationsRepository.hasSubcategories("cat-1")).thenReturn(false);
 
         categoryService.delete("cat-1");
 
         // The edge has to go explicitly: for a main category it points at the row being deleted.
         verify(relationsRepository).deleteById("cat-1");
+        verify(recipesRepository).removeCategoryFromAll("cat-1");
         verify(categoriesRepository).delete(entity);
     }
 

@@ -82,7 +82,8 @@ class RecipeListEntriesRepositoryTest {
 
     private Map<String, List<String>> coversByList(List<RecipeListEntity> lists, int limit) {
         entityManager.clear();
-        return entriesRepository.findCovers(lists.stream().map(RecipeListEntity::getId).toList(), limit).stream()
+        return entriesRepository.findCovers(lists.stream().map(RecipeListEntity::getId).toList(), limit, null, false)
+                .stream()
                 .collect(Collectors.groupingBy(ListCover::getListId,
                         Collectors.mapping(ListCover::getMediaId, Collectors.toList())));
     }

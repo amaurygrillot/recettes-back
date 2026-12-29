@@ -10,6 +10,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -117,8 +118,8 @@ class RecipeListContentIntegrationTest extends RecipeListsHttpSupport {
         String recipe = recipe(unique("Tarte"));
         doAnswer(check -> {
             jdbc.update("DELETE FROM recipe_lists WHERE id = ?", list);
-            return true;
-        }).when(recipesRepository).existsById(recipe);
+            return Optional.of(owner.id());
+        }).when(recipesRepository).findVisibleAuthorId(recipe, owner.id(), false);
 
         ResponseEntity<String> response = put("/lists/" + list + "/recipes/" + recipe, null, ownerToken);
 
@@ -132,8 +133,8 @@ class RecipeListContentIntegrationTest extends RecipeListsHttpSupport {
         String recipe = recipe(unique("Tarte"));
         doAnswer(check -> {
             jdbc.update("DELETE FROM recipes WHERE id = ?", recipe);
-            return true;
-        }).when(recipesRepository).existsById(recipe);
+            return Optional.of(owner.id());
+        }).when(recipesRepository).findVisibleAuthorId(recipe, owner.id(), false);
 
         ResponseEntity<String> response = put("/lists/" + list + "/recipes/" + recipe, null, ownerToken);
 

@@ -18,6 +18,13 @@ import org.springframework.core.io.Resource;
  *                    image and its thumbnail are different bytes at the same id,
  *                    so they must not share a tag or a cache would serve one for
  *                    the other
+ * @param forAnyone   whether a visitor may read it too, so that a shared cache may
+ *                    keep it
  */
-public record StoredMedia(Resource resource, String contentType, String filename, String entityTag) {
+public record StoredMedia(Resource resource, String contentType, String filename, String entityTag,
+                          boolean forAnyone) {
+
+    StoredMedia readableByAnyone() {
+        return new StoredMedia(resource, contentType, filename, entityTag, true);
+    }
 }

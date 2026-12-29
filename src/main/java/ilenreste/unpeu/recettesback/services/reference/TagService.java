@@ -9,6 +9,7 @@ import ilenreste.unpeu.recettesback.repositories.recipes.RecipesRepository;
 import ilenreste.unpeu.recettesback.repositories.reference.TagsRepository;
 import ilenreste.unpeu.recettesback.services.users.AdminAction;
 import ilenreste.unpeu.recettesback.services.users.AdminActionJournal;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
  * {@code CategoryService}: nothing above this layer should be able to reach the
  * persistence graph, least of all after the transaction has closed.
  */
+@Log4j2
 @Service
 public class TagService extends AbstractReferenceService<TagEntity, TagResponse> {
 
@@ -48,8 +50,9 @@ public class TagService extends AbstractReferenceService<TagEntity, TagResponse>
     }
 
     @Override
-    protected boolean isUsed(String id) {
-        return recipesRepository.isTagUsed(id);
+    protected void beforeDelete(TagEntity tag) {
+        int recipes = recipesRepository.removeTagFromAll(tag.getId());
+        log.info("Tag {} taken off {} recipe(s)", tag.getId(), recipes);
     }
 
     @Override

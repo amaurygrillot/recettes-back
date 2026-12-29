@@ -87,7 +87,8 @@ public class RecipeMapper {
                 recipe.getIngredientGroups().stream().map(this::toGroup).toList(),
                 recipe.getSteps().stream().map(this::toStep).toList(),
                 recipe.getCreatedAt(),
-                recipe.getUpdatedAt()
+                recipe.getUpdatedAt(),
+                recipe.getHiddenAt()
         );
     }
 
@@ -121,8 +122,16 @@ public class RecipeMapper {
                 toCategories(recipe, categoryParentIds),
                 toTags(recipe),
                 toAuthor(recipe),
-                recipe.getCreatedAt()
+                recipe.getCreatedAt(),
+                recipe.getHiddenAt(),
+                false
         );
+    }
+
+    /** A recipe of a list that the caller may not see: its id, and nothing else about it. */
+    public RecipeSummaryResponse toUnavailable(RecipeEntity recipe) {
+        return new RecipeSummaryResponse(recipe.getId(), null, null, List.of(), List.of(), List.of(), null, null, null,
+                true);
     }
 
     /**

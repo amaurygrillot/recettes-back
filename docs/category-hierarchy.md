@@ -118,7 +118,7 @@ routes needed no security change).
 | GET    | `/categories/{id}/parent-categories`    | public   | 200     | ancestor chain, nearest first; `[]` for a root    |
 | POST   | `/categories`                           | `ADMIN`  | 201     | 400 on an unknown parent, 409 on a duplicate name |
 | PUT    | `/categories/{id}`                      | `ADMIN`  | 200     | 400 on a cycle or an unknown parent               |
-| DELETE | `/categories/{id}`                      | `ADMIN`  | 204     | 409 if still used **or** still has children       |
+| DELETE | `/categories/{id}`                      | `ADMIN`  | 204     | 409 if it still has children                      |
 
 `src/test/requests/categories.http` walks the whole flow, including every failure above.
 
@@ -153,7 +153,8 @@ the column; see the migration note at the end of this document for what that cos
 the foreign key as a raw 500 — or, had that constraint been missing, leave a subtree naming a row that no longer
 exists: unreachable from any root and invisible to every hierarchy query. Re-parenting or deleting the children is a
 decision only an admin can make. A category's own relation row *is* cleared automatically, because for a main category
-it points at the row being deleted and nothing else could resolve it.
+it points at the row being deleted and nothing else could resolve it. The recipes filed under it lose it
+([recipes-domain-model.md](recipes-domain-model.md)).
 
 ## Filtering recipes by a category reaches its subcategories
 
