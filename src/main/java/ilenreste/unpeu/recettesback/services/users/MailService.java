@@ -30,4 +30,10 @@ public interface MailService {
 
     /** Tells a member that they are an administrator now, and what comes next. Best-effort, after the commit too. */
     void sendAdminNamedNotice(String toEmail);
+
+    /** Tells a new member that they can log in, now that they are approved. Best-effort, after the commit too. */
+    void sendAccountApprovedNotice(String toEmail);
+
+    /** Tells an administrator that an account waits for approval, not whose. Best-effort, after the commit. */
+    void sendRegistrationNotice(String toEmail);
 }

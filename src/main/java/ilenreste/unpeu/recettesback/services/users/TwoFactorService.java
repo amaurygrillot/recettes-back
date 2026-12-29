@@ -14,6 +14,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -28,23 +29,26 @@ public class TwoFactorService {
     private final TwoFactorVerifier verifier;
     private final RecoveryCodes recoveryCodes;
     private final ApplicationEventPublisher events;
+    private final Clock clock;
 
     public TwoFactorService(UsersRepository usersRepository, TwoFactorRepository repository,
                             TwoFactorVerifier verifier, RecoveryCodes recoveryCodes,
-                            ApplicationEventPublisher events) {
+                            ApplicationEventPublisher events, Clock clock) {
         this.usersRepository = usersRepository;
         this.repository = repository;
         this.verifier = verifier;
         this.recoveryCodes = recoveryCodes;
         this.events = events;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
     public TwoFactorStatusResponse status(String userId) {
+        UserEntity user = requireUser(userId);
         Optional<TwoFactorEntity> active = repository.findById(userId);
         return new TwoFactorStatusResponse(active.isPresent(),
                 active.map(TwoFactorEntity::getActivatedAt).orElse(null),
-                recoveryCodes.countOf(userId), AccountRoles.isAdmin(requireUser(userId)));
+                recoveryCodes.countOf(userId), AccountRoles.isAdmin(user), user.getTwoFactorResetAt());
     }
 
     /**
@@ -73,11 +77,28 @@ public class TwoFactorService {
             throw new TwoFactorException(TwoFactorProblem.MANDATORY);
         }
         verifier.requireAnyCode(userId, code);
-        repository.deleteById(userId);
-        recoveryCodes.deleteAll(userId);
-        events.publishEvent(new AccountChangedEvent(userId, user.getEmail(),
-                Set.of(AccountChange.TWO_FACTOR_DISABLED)));
-        log.warn("Second factor of user {} turned off at their request", userId);
+        turnOff(user, AccountChange.TWO_FACTOR_DISABLED);
+    }
+
+    /**
+     * For a member who lost their phone and their recovery codes. {@link MemberService} decides whether it is allowed.
+     *
+     * @throws TwoFactorException (409) no second factor is active
+     */
+    @Transactional
+    public void resetByAdministrator(UserEntity user) {
+        if (!repository.existsById(user.getId())) {
+            throw new TwoFactorException(TwoFactorProblem.NOT_ACTIVE);
+        }
+        user.setTwoFactorResetAt(clock.instant());
+        turnOff(user, AccountChange.TWO_FACTOR_RESET);
+    }
+
+    private void turnOff(UserEntity user, AccountChange change) {
+        repository.deleteById(user.getId());
+        recoveryCodes.deleteAll(user.getId());
+        events.publishEvent(new AccountChangedEvent(user.getId(), user.getEmail(), Set.of(change)));
+        log.warn("Second factor of user {} turned off ({})", user.getId(), change);
     }
 
     private UserEntity requireUser(String userId) {

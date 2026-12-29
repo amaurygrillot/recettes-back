@@ -20,8 +20,8 @@ Decided on 2026-12-29. `GET /admin/admins` lists them, `PUT` and `DELETE /admin/
   and `EXPLOITATION` roles the account no longer has. Only tokens that claim one of them cost that query. The account,
   its recipes, its lists and its second factor stay, and the member can now turn the last one off.
 - **Nobody removes their own rights**, which also means there is always one administrator left: it takes two. Two who
-  remove each other at the same moment wait for each other on the `ADMIN` row of `roles`, and the second is no longer an
-  administrator when its turn comes. Deleting the last administrator's account is refused as well
+  remove each other at the same moment wait for each other (`AdminChanges`, [members.md](members.md)), and the second is
+  no longer an administrator when its turn comes. Deleting the last administrator's account is refused as well
   ([account-deletion.md](account-deletion.md)), under the same lock.
 - **An account with `EXPLOITATION` is protected**: no administrator can take its rights, disable it or delete it.
   Otherwise one stolen administrator's session could lock the owner out. The API says `protectedAccount`, and never why.

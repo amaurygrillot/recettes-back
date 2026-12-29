@@ -9,6 +9,7 @@ import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -55,6 +56,12 @@ public class UserEntity {
     @CreatedDate
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
+
+    /** The day of the last login, in the site's time zone; null until the first one since it is recorded. */
+    private LocalDate lastLoginOn;
+
+    /** When an administrator turned the second factor off; null once another one is set up. */
+    private Instant twoFactorResetAt;
 
     @Column(nullable = false, unique = true)
     private String email;

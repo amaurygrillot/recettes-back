@@ -26,6 +26,13 @@ public interface UserRolesRepository extends JpaRepository<UserRolesEntity, UUID
     @Query("SELECT COUNT(ur) > 0 FROM UserRolesEntity ur WHERE ur.user.id = :userId AND ur.role.name = :roleName")
     boolean holds(@Param("userId") String userId, @Param("roleName") String roleName);
 
+    /** {@link #holds}, by an account that has not been disabled meanwhile. */
+    @Query("""
+            SELECT COUNT(ur) > 0 FROM UserRolesEntity ur
+            WHERE ur.user.id = :userId AND ur.role.name = :roleName AND ur.user.enabled = TRUE
+            """)
+    boolean holdsWhileEnabled(@Param("userId") String userId, @Param("roleName") String roleName);
+
     /** @return 1 if the account held the role, 0 otherwise */
     @Modifying
     @Query("""

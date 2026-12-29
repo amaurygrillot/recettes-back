@@ -11,6 +11,7 @@ to visitors. **When a number here changes, the page changes with it.**
 | Data | Kept | Then | Where |
 |---|---|---|---|
 | An approved account and what it holds (recipes, lists, pictures) | as long as the account exists | deleted with it, when its holder deletes it | `AccountDeletionService`, [account-deletion.md](account-deletion.md) |
+| The **day of the last login** of an account | replaced at each login | deleted with the account | [members.md](members.md) |
 | An account **waiting for approval** | **30 days** after it was created | deleted by the purge | `RetentionPurge` → `RegistrationService.purgeWaitingCreatedBefore` |
 | A password-reset token, **used** | not kept | deleted when it is used | `PasswordResetTokenService.consumeToken` |
 | A password-reset token, **unused** | until it expires (**10 minutes**) | deleted by the next purge, so **an hour** later at most | `RetentionPurge` → `PasswordResetTokenService.purgeExpiredBefore` |
@@ -56,8 +57,8 @@ An approved account is **not** deleted for being inactive, however long. The rea
 - Its recipes are its holder's, and on a family recipe book they are read for years by people who never log in.
   Deleting an account deletes its recipes ([account-deletion.md](account-deletion.md#recipes-deleted-not-kept-anonymously)),
   so an inactivity purge would erase a grandmother's recipes because she stopped logging in.
-- The back end does not record when someone last logged in, and recording it only to purge on it would mean keeping
-  one more piece of data.
+- The day of the last login is known since 2026-12-29 ([members.md](members.md)), and shown to the administrators. It
+  is there to be read by them, not to purge on.
 - Its holder can delete it at any moment from the account page (`POST /users/delete`), and the privacy page says that
   the account stays « tant que ton compte existe ».
 

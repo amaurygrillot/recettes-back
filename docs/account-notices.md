@@ -14,9 +14,12 @@ takeover went unnoticed by the person it was done to.
 | Password reset completed | `PUT /users/reinit-password` | the account's address |
 | Second factor turned on, or moved to another phone | `POST /users/two-factor/setup/completion` | the account's address |
 | Second factor turned off | `POST /users/two-factor/disable` | the account's address |
+| Second factor reset by an administrator | `POST /admin/members/{id}/two-factor-reset` | the account's address |
 
 Someone made an administrator gets a welcome instead of a notice (`sendAdminNamedNotice`): nothing of theirs changed
-that they should worry about ([admin-role.md](admin-role.md)). It leaves after the commit as well.
+that they should worry about ([admin-role.md](admin-role.md)). So does a new member once approved
+(`sendAccountApprovedNotice`), and the administrators are told that a registration waits (`sendRegistrationNotice`,
+[account-approval.md](account-approval.md)). They all leave after the commit as well.
 
 Several changes in one request make **one** e-mail that lists them, sent to the address the account had before the
 request. The old address for an e-mail change is the whole point: whoever took the account changed the address so that
@@ -49,7 +52,9 @@ It is still sent on the request's thread, after the commit and before the respon
 account form slower to answer, not wrong. At this site's scale that is simpler than an asynchronous queue, which would
 also need somewhere to keep the e-mails a restart would otherwise lose.
 
-Only `TwoFactorIntegrationTest`, which has a context of its own for its clock, changes a credential over HTTP: the shared test context has the real mail server, and a test of
-its own with a mocked one would cost the suite another context and connection pool, which the CI database ran out of.
+**No test sends a real e-mail**: the tests' `application.properties` points the mail server at a port nothing listens
+on. A registration writes to every administrator of the database, and the development one has real ones. What goes out
+over HTTP is checked with a mocked `MailService`, in the one context `TwoFactorHttpSupport` gives its subclasses: each
+context costs the suite a connection pool, which the CI database ran out of.
 `UserServiceTest` covers what is published, `AccountChangeNotifierTest` that it is sent after the commit, and
 `SmtpMailServiceTest` what the e-mail says.

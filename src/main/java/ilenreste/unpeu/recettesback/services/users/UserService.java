@@ -115,7 +115,12 @@ public class UserService {
         user.setFirstname(request.firstname());
         user.setLastname(request.lastname());
 
+        boolean othersWait = usersRepository.existsByApprovedAtIsNull();
         UserEntity saved = usersRepository.save(user);
+        if (!othersWait) {
+            // The first of a queue only: a robot registering a thousand accounts sends the administrators one e-mail.
+            events.publishEvent(new RegistrationWaitingEvent(saved.getId()));
+        }
 
         // Written through UserRolesEntity, not user.getRoles().add(...): user_roles is mapped both
         // as the @ManyToMany join table and as an entity with its own id column, so a @ManyToMany

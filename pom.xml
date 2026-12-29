@@ -279,6 +279,9 @@
                                 <schemaMapping>RecoveryCodesResponse=ilenreste.unpeu.recettesback.models.users.responses.RecoveryCodesResponse</schemaMapping>
                                 <schemaMapping>AccessTokenResponse=ilenreste.unpeu.recettesback.models.users.responses.AccessTokenResponse</schemaMapping>
                                 <schemaMapping>AdminResponse=ilenreste.unpeu.recettesback.models.users.responses.AdminResponse</schemaMapping>
+                                <schemaMapping>MemberSummaryResponse=ilenreste.unpeu.recettesback.models.users.responses.MemberSummaryResponse</schemaMapping>
+                                <schemaMapping>MemberResponse=ilenreste.unpeu.recettesback.models.users.responses.MemberResponse</schemaMapping>
+                                <schemaMapping>RegistrationResponse=ilenreste.unpeu.recettesback.models.users.responses.RegistrationResponse</schemaMapping>
                                 <schemaMapping>MediaResponse=ilenreste.unpeu.recettesback.models.media.responses.MediaResponse</schemaMapping>
                             </schemaMappings>
                             <configOptions>

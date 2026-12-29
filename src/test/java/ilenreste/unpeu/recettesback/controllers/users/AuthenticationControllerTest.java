@@ -54,7 +54,8 @@ class AuthenticationControllerTest {
                         mock(AdminActionJournal.class),
                         new TokenIssuer(jwtEncoder, new JwtProperties(null, "https://recettes.test"),
                                 Clock.systemUTC()),
-                        mock(JwtDecoder.class), mock(UsersRepository.class), mock(ClientAddressResolver.class)),
+                        mock(JwtDecoder.class), mock(UsersRepository.class), mock(ClientAddressResolver.class),
+                        Clock.systemUTC()),
                 passwordResetService
         );
         // The controller no longer maps exceptions itself; the global advice does.

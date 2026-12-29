@@ -1,8 +1,8 @@
 package ilenreste.unpeu.recettesback.services.users;
 
 import ilenreste.unpeu.recettesback.entities.users.UserEntity;
-import ilenreste.unpeu.recettesback.exceptions.ResourceNotFoundException;
-import ilenreste.unpeu.recettesback.mappers.users.UserMapper;
+import ilenreste.unpeu.recettesback.exceptions.MemberConflictException;
+import ilenreste.unpeu.recettesback.properties.RetentionProperties;
 import ilenreste.unpeu.recettesback.repositories.users.UsersRepository;
 import ilenreste.unpeu.recettesback.support.JournalFixtures;
 import ilenreste.unpeu.recettesback.support.MovableClock;
@@ -11,13 +11,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -36,20 +39,22 @@ class RegistrationServiceTest {
     @Mock
     private AccountDeletionService accountDeletionService;
     @Mock
-    private UserMapper mapper;
+    private AdminChanges adminChanges;
 
     private RegistrationService service;
 
     @BeforeEach
     void setUp() {
         service = new RegistrationService(usersRepository, accountDeletionService,
-                JournalFixtures.passThrough(), mapper, new MovableClock());
+                JournalFixtures.passThrough(), adminChanges,
+                new RetentionProperties(Duration.ofDays(30), Duration.ofDays(365), Duration.ofHours(1)),
+                mock(ApplicationEventPublisher.class), new MovableClock());
     }
 
     @Test
     void rejectsAWaitingAccount_byTheSharedDeletion() {
         UserEntity waiting = account("waiting");
-        when(usersRepository.findByIdAndApprovedAtIsNull("waiting")).thenReturn(Optional.of(waiting));
+        when(usersRepository.findById("waiting")).thenReturn(Optional.of(waiting));
 
         service.reject("waiting");
 
@@ -57,10 +62,12 @@ class RegistrationServiceTest {
     }
 
     @Test
-    void refusesToRejectAnAccountThatDoesNotWait() {
-        when(usersRepository.findByIdAndApprovedAtIsNull("approved")).thenReturn(Optional.empty());
+    void refusesToRejectAnApprovedAccount() {
+        UserEntity approved = account("approved");
+        approved.setApprovedAt(THRESHOLD);
+        when(usersRepository.findById("approved")).thenReturn(Optional.of(approved));
 
-        assertThatThrownBy(() -> service.reject("approved")).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.reject("approved")).isInstanceOf(MemberConflictException.class);
 
         verifyNoInteractions(accountDeletionService);
     }

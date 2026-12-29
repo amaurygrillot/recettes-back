@@ -166,6 +166,23 @@ class UserServiceTest {
     }
 
     @Test
+    void createUser_tellsTheAdministrators_onlyWhenNobodyWaitedYet() {
+        CreateUserRequest request = new CreateUserRequest("jane", "Password1234!", "jane@example.com", "Jane", "Doe");
+        RoleEntity role = new RoleEntity();
+        role.setName("USER");
+        when(rolesRepository.findByNameEqualsIgnoreCase("USER")).thenReturn(role);
+        UserEntity saved = new UserEntity();
+        saved.setId("user-1");
+        when(usersRepository.save(any())).thenReturn(saved);
+        when(usersRepository.existsByApprovedAtIsNull()).thenReturn(false, true);
+
+        userService.createUser(request);
+        userService.createUser(request);
+
+        verify(events, times(1)).publishEvent(new RegistrationWaitingEvent("user-1"));
+    }
+
+    @Test
     void createUser_failsLoudly_whenTheUserRoleHasNotBeenSeeded() {
         // Left unchecked this surfaced two statements later as a NOT NULL violation on
         // user_roles.role_id: a 500 whose message pointed at the join table rather than at the

@@ -12,6 +12,8 @@ public enum AccountChange {
     PASSWORD_RESET,
     TWO_FACTOR_ENABLED,
     TWO_FACTOR_DISABLED,
+    /** By an administrator, for a lost phone. */
+    TWO_FACTOR_RESET,
     /** Another phone gives the codes now. */
     TWO_FACTOR_PHONE
 }

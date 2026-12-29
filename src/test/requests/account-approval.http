@@ -48,15 +48,15 @@ GET {{baseUrl}}/admin/registrations
 GET {{baseUrl}}/admin/registrations
 Authorization: Bearer {{memberToken}}
 
-### 6. List them as an administrator -> 200, the newcomer among them
+### 6. List them as an administrator -> 200, the newcomer among them, with createdAt and purgedAt
 GET {{baseUrl}}/admin/registrations
 Authorization: Bearer {{adminToken}}
 
-### 7. Approve the newcomer -> 204 No Content
+### 7. Approve the newcomer -> 204 No Content, and an e-mail welcomes them
 POST {{baseUrl}}/admin/registrations/{{pendingId}}/approval
 Authorization: Bearer {{adminToken}}
 
-### 8. Approve again -> 404, the account no longer waits
+### 8. Approve again -> 409 already-approved
 POST {{baseUrl}}/admin/registrations/{{pendingId}}/approval
 Authorization: Bearer {{adminToken}}
 
@@ -69,7 +69,7 @@ Content-Type: application/json
   "password": "{{password}}"
 }
 
-### 10. Reject an approved account -> 404: approved accounts are never deleted here
+### 10. Reject an approved account -> 409 already-approved: approved accounts are never deleted here
 DELETE {{baseUrl}}/admin/registrations/{{pendingId}}
 Authorization: Bearer {{adminToken}}
 

@@ -124,7 +124,7 @@ class AdminActionsIntegrationTest {
 
     @Test
     void aRefusedAction_isJournaledOnce_evenThoughEverythingElseIsRolledBack() {
-        expect(HttpStatus.NOT_FOUND, HttpMethod.POST, "/admin/registrations/" + member.id() + "/approval");
+        expect(HttpStatus.CONFLICT, HttpMethod.POST, "/admin/registrations/" + member.id() + "/approval");
 
         assertThat(journalOf(admin)).singleElement().satisfies(line -> assertThat(line)
                 .containsEntry("type", "REGISTRATION_APPROVED").containsEntry("outcome", "FAILURE")

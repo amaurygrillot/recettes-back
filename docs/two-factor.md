@@ -54,7 +54,8 @@ purpose outside the routes above, and they carry none of the member's roles. The
 a password change ends them too ([token-revocation.md](token-revocation.md)).
 
 Changing or resetting the password **does not turn the second factor off**: otherwise reading the mailbox would be
-enough to get around it.
+enough to get around it. For someone who lost their phone and their recovery codes, an administrator resets it
+([members.md](members.md)).
 
 ## A code works once, and few can be tried
 
@@ -96,6 +97,8 @@ precisely someone sitting at an open session.
 |---|---|
 | `PUT /recipes/{id}`, `DELETE /recipes/{id}` | the recipe is somebody else's |
 | `PUT /admin/members/{id}/admin-role`, `DELETE` the same | always, and an administrator without a second factor has to set one up first |
+| `DELETE /admin/members/{id}` | the same |
+| `PUT /admin/members/{id}/suspension`, `POST …/two-factor-reset` | the account is another administrator's ([members.md](members.md)) |
 
 Missing, the answer is 403 `two-factor-code-required`: the client asks for one and sends the request again. That leaves
 no line in the journal, because nothing was attempted. A wrong code does ([admin-actions.md](admin-actions.md)).

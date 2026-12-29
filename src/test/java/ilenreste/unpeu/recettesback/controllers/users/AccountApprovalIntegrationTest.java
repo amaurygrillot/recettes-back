@@ -1,5 +1,6 @@
 package ilenreste.unpeu.recettesback.controllers.users;
 
+import com.jayway.jsonpath.JsonPath;
 import ilenreste.unpeu.recettesback.repositories.users.RolesRepository;
 import ilenreste.unpeu.recettesback.repositories.users.UserRolesRepository;
 import ilenreste.unpeu.recettesback.repositories.users.UsersRepository;
@@ -20,6 +21,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -84,13 +88,21 @@ class AccountApprovalIntegrationTest {
         ResponseEntity<String> pending = asAdmin(HttpMethod.GET, REGISTRATIONS);
         assertThat(pending.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(pending.getBody()).contains(newcomer).doesNotContain(member.username());
+        String waitingOne = "$[?(@.id == '%s')]".formatted(id);
+        Instant created = Instant.parse(JsonPath.<List<String>>read(pending.getBody(), waitingOne + ".createdAt")
+                .getFirst());
+        assertThat(JsonPath.<List<String>>read(pending.getBody(), waitingOne + ".purgedAt"))
+                .containsExactly(created.plus(Duration.ofDays(30)).toString());
 
         assertThat(asAdmin(HttpMethod.POST, approval(id)).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
 
         assertThat(login(newcomer, PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(asAdmin(HttpMethod.GET, REGISTRATIONS).getBody()).doesNotContain(newcomer);
-        // Approved already: no longer waiting, so a 404 rather than a second approval.
-        assertThat(asAdmin(HttpMethod.POST, approval(id)).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        // Another administrator may have been faster: told apart from an account that is gone.
+        ResponseEntity<String> again = asAdmin(HttpMethod.POST, approval(id));
+        assertThat(again.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(again.getBody()).contains("urn:recettes:problem:already-approved");
+        assertThat(asAdmin(HttpMethod.POST, approval("nobody")).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     @Test
@@ -102,7 +114,7 @@ class AccountApprovalIntegrationTest {
         assertThat(usersRepository.existsByUsername(newcomer)).isFalse();
 
         assertThat(asAdmin(HttpMethod.DELETE, REGISTRATIONS + "/" + member.id()).getStatusCode())
-                .isEqualTo(HttpStatus.NOT_FOUND);
+                .isEqualTo(HttpStatus.CONFLICT);
         assertThat(usersRepository.existsByUsername(member.username())).isTrue();
     }
 
