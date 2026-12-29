@@ -31,10 +31,10 @@ public class TokenIssuer {
     public static final String PURPOSE_CLAIM = "purpose";
     /** The only role of a {@link TokenPurpose#TWO_FACTOR_SETUP} token; not one of the {@code roles} table. */
     public static final String SETUP_ROLE = "TWO_FACTOR_SETUP";
+    /** What tells a {@link TokenPurpose#MCP} token from the owner's ordinary login; not in the table either. */
+    public static final String MCP_ROLE = "MCP";
 
     static final Duration LIFETIME = Duration.ofHours(1);
-    /** Long enough to find one's phone, or to install an application on it. */
-    static final Duration UNFINISHED_LOGIN_LIFETIME = Duration.ofMinutes(15);
 
     private final JwtEncoder jwtEncoder;
     private final String issuer;
@@ -54,14 +54,14 @@ public class TokenIssuer {
     }
 
     /**
-     * For a login that is not finished: it carries none of the member's roles, and {@code JwtAuthenticationFilter}
-     * refuses it everywhere but where its purpose says.
+     * For something else than a login: it carries the roles of its purpose, not the member's, and
+     * {@code JwtAuthenticationFilter} refuses it everywhere but where its purpose says.
      */
     public String issueFor(TokenPurpose purpose, CustomUserDetails member) {
         log.debug("Issuing a {} token for user {}", purpose, member.getId());
-        return encode(claimsOf(member, UNFINISHED_LOGIN_LIFETIME)
+        return encode(claimsOf(member, purpose.getLifetime())
                 .claim(PURPOSE_CLAIM, purpose.name())
-                .claim(ROLES_CLAIM, purpose == TokenPurpose.TWO_FACTOR_SETUP ? List.of(SETUP_ROLE) : List.of()));
+                .claim(ROLES_CLAIM, purpose.getRoles()));
     }
 
     private JwtClaimsSet.Builder claimsOf(CustomUserDetails member, Duration lifetime) {

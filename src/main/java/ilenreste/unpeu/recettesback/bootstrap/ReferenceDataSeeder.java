@@ -5,6 +5,7 @@ import ilenreste.unpeu.recettesback.entities.users.RoleEntity;
 import ilenreste.unpeu.recettesback.repositories.reference.UnitsRepository;
 import ilenreste.unpeu.recettesback.repositories.users.RolesRepository;
 import ilenreste.unpeu.recettesback.services.reference.ReferenceNameNormalizer;
+import ilenreste.unpeu.recettesback.services.users.AccountRoles;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -74,7 +75,8 @@ public class ReferenceDataSeeder implements ApplicationRunner {
     private record StarterUnit(String name, String abbreviation, boolean hidden) {
     }
 
-    private static final List<String> ROLES = List.of("USER", "ADMIN");
+    private static final List<String> ROLES = 
+            List.of(AccountRoles.USER, AccountRoles.ADMIN, AccountRoles.EXPLOITATION);
 
     private final RolesRepository rolesRepository;
     private final UnitsRepository unitsRepository;

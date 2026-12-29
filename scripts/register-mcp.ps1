@@ -1,11 +1,12 @@
 <#
 .SYNOPSIS
-    Logs in to recettes-back and (re)registers its MCP server in Claude Code with the fresh bearer token.
+    Logs in to recettes-back and (re)registers its MCP server in Claude Code with a fresh token, valid 12 hours.
 
 .DESCRIPTION
-    POSTs the credentials to /auth/login, then runs `claude mcp remove` followed by `claude mcp add` so the same
-    command both adds a new entry and updates an existing one. Run it again after every app restart: the signing
-    key is regenerated at startup, so every previously issued token stops working (see docs/mcp-server.md).
+    For the owner of the site only: the account needs the ADMIN and EXPLOITATION roles and a second factor (see
+    docs/mcp-server.md). Asks for the password, then for a code of the authenticator application, then runs
+    `claude mcp remove` followed by `claude mcp add` so the same command both adds a new entry and updates an existing
+    one. Run it again when the token expires, and after every restart of an app without JWT_PRIVATE_KEY.
 
     This is the Windows counterpart of register-mcp.sh, which does the same from WSL.
 
@@ -63,16 +64,49 @@ if (-not $Password) {
 
 $baseUrl = $BaseUrl.TrimEnd('/')
 
-Write-Host "Logging in to $baseUrl/auth/login as $Username..."
-try {
-    $response = Invoke-WebRequest -Uri "$baseUrl/auth/login" -Method Post -ContentType 'application/json' `
-        -Body (@{ username = $Username; password = $Password } | ConvertTo-Json) -UseBasicParsing
-} catch {
-    $status = $_.Exception.Response.StatusCode.value__
-    throw "Login failed$(if ($status) { " (HTTP $status)" }): $($_.Exception.Message)"
+# Posts JSON and gives back the status and the body, refusals included: Invoke-WebRequest throws on those, and leaves the
+# body in a different place in Windows PowerShell 5.1 (the response stream) and in PowerShell 7 (ErrorDetails).
+function Send-Json([string] $Path, [hashtable] $Content) {
+    try {
+        $answer = Invoke-WebRequest -Uri "$baseUrl$Path" -Method Post -ContentType 'application/json; charset=utf-8' `
+            -Body ([System.Text.Encoding]::UTF8.GetBytes(($Content | ConvertTo-Json))) -UseBasicParsing
+        return @{ Status = [int] $answer.StatusCode; Body = [string] $answer.Content }
+    } catch {
+        $failure = $_
+        if (-not $failure.Exception.Response) {
+            throw "$baseUrl does not answer: $($failure.Exception.Message)"
+        }
+        $body = $failure.ErrorDetails.Message
+        if (-not $body -and $failure.Exception.Response.PSObject.Methods['GetResponseStream']) {
+            $stream = $failure.Exception.Response.GetResponseStream()
+            $stream.Position = 0
+            $body = [System.IO.StreamReader]::new($stream).ReadToEnd()
+        }
+        return @{ Status = [int] $failure.Exception.Response.StatusCode; Body = $body }
+    }
 }
 
-$token = $response.Content.Trim().Trim('"')
+Write-Host "Logging in to $baseUrl/auth/login as $Username..."
+$login = Send-Json '/auth/login' @{ username = $Username; password = $Password }
+if ($login.Status -eq 200) {
+    throw 'This account has no second factor: set one up on the site first.'
+}
+# The right password answers 403 with a token to send with the code; anything else has no such token.
+$problem = try { $login.Body | ConvertFrom-Json } catch { $null }
+if ($login.Status -ne 403 -or $problem.type -ne 'urn:recettes:problem:two-factor-required') {
+    throw "Login failed (HTTP $($login.Status))."
+}
+
+$code = Read-Host -Prompt 'Code of your authenticator application'
+$response = Send-Json '/auth/login/mcp' @{ twoFactorToken = $problem.twoFactorToken; code = $code }
+switch ($response.Status) {
+    200 { }
+    401 { throw 'This code does not work, or was already used: wait for the next one.' }
+    403 { throw "The MCP server is for the owner of the site: $Username lacks a role (docs/admin-role.md)." }
+    default { throw "The code could not be checked (HTTP $($response.Status))." }
+}
+
+$token = $response.Body.Trim().Trim('"')
 if (-not $token) {
     throw 'Login succeeded but the response held no token.'
 }
@@ -89,4 +123,4 @@ if ($LASTEXITCODE -ne 0) {
     throw "'claude mcp add' failed with exit code $LASTEXITCODE."
 }
 
-Write-Host "MCP server '$Name' registered ($Scope scope). Restart the Claude Code session to pick it up."
+Write-Host "MCP server '$Name' registered ($Scope scope), for 12 hours. Restart the Claude Code session to pick it up."

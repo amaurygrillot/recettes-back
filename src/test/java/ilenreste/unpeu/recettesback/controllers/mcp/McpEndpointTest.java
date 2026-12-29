@@ -1,10 +1,13 @@
 package ilenreste.unpeu.recettesback.controllers.mcp;
 
+import ilenreste.unpeu.recettesback.models.users.CustomUserDetails;
+import ilenreste.unpeu.recettesback.repositories.reference.IngredientsRepository;
 import ilenreste.unpeu.recettesback.repositories.users.RolesRepository;
 import ilenreste.unpeu.recettesback.repositories.users.UserRolesRepository;
 import ilenreste.unpeu.recettesback.repositories.users.UsersRepository;
+import ilenreste.unpeu.recettesback.services.users.TokenIssuer;
+import ilenreste.unpeu.recettesback.services.users.TokenPurpose;
 import ilenreste.unpeu.recettesback.support.TestAccount;
-import ilenreste.unpeu.recettesback.repositories.reference.IngredientsRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The MCP endpoint through the real security filter chain and the real MCP server.
  * <p>
- * Two things are worth pinning: that {@code /mcp} is closed to everyone but an administrator
+ * Two things are worth pinning: that {@code /mcp} is closed to everyone but the owner
  * (anonymous gets 401, a plain user 403, read tools included, since a careless
  * {@code permitAll} or a missing rule would open the write tools), and that the tools are actually
  * registered and run under the caller's identity.
@@ -49,6 +52,8 @@ class McpEndpointTest {
     @Autowired
     private TestRestTemplate restTemplate;
     @Autowired
+    private TokenIssuer tokenIssuer;
+    @Autowired
     private UsersRepository usersRepository;
     @Autowired
     private RolesRepository rolesRepository;
@@ -65,12 +70,19 @@ class McpEndpointTest {
 
     @BeforeEach
     void setUp() {
-        account = TestAccount.create(usersRepository, rolesRepository, userRolesRepository, passwordEncoder, "USER", "ADMIN");
+        account = TestAccount.create(usersRepository, rolesRepository, userRolesRepository, passwordEncoder,
+                "USER", "ADMIN", "EXPLOITATION");
     }
 
     @AfterEach
     void tearDown() {
         account.close();
+    }
+
+    /** What {@code POST /auth/login/mcp} answers; AdminRolesIntegrationTest covers getting it there. */
+    private String ownersToken() {
+        return "Bearer " + tokenIssuer.issueFor(TokenPurpose.MCP,
+                new CustomUserDetails(usersRepository.findById(account.id()).orElseThrow()));
     }
 
     @Test
@@ -82,7 +94,7 @@ class McpEndpointTest {
 
     @Test
     void authenticatedCallerSeesEveryTool() {
-        ResponseEntity<String> response = post(LIST_TOOLS, account.bearerToken(restTemplate));
+        ResponseEntity<String> response = post(LIST_TOOLS, ownersToken());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).contains("search_recipes", "get_recipe", "create_recipe", "update_recipe",
@@ -123,7 +135,7 @@ class McpEndpointTest {
 
     @Test
     void toolCallRunsAgainstTheService() {
-        ResponseEntity<String> response = post(CALL_LIST_UNITS, account.bearerToken(restTemplate));
+        ResponseEntity<String> response = post(CALL_LIST_UNITS, ownersToken());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).contains("\"id\":2").doesNotContain("\"isError\":true");
@@ -131,7 +143,7 @@ class McpEndpointTest {
 
     @Test
     void invalidPayloadIsReportedAsToolErrorRatherThanSaved() {
-        ResponseEntity<String> response = post(CALL_CREATE_EMPTY_RECIPE, account.bearerToken(restTemplate));
+        ResponseEntity<String> response = post(CALL_CREATE_EMPTY_RECIPE, ownersToken());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).contains("\"isError\":true");
@@ -149,7 +161,7 @@ class McpEndpointTest {
 
     @Test
     void adminCanCurateReferenceData() {
-        String token = account.bearerToken(restTemplate);
+        String token = ownersToken();
         String tagId = call("create_tag", "{\"tag\":{\"name\":\"mcp-tag-" + UUID.randomUUID() + "\"}}", token)
                 .get("id").asString();
 
@@ -158,7 +170,7 @@ class McpEndpointTest {
 
     @Test
     void recipeLifecycleThroughTools() {
-        String token = account.bearerToken(restTemplate);
+        String token = ownersToken();
         // Its own category: the seeder leaves categories empty, so an empty database (CI) has none to borrow.
         String categoryId = call("create_category",
                 "{\"category\":{\"name\":\"mcp-category-" + UUID.randomUUID() + "\"}}", token).get("id").asString();
@@ -215,12 +227,12 @@ class McpEndpointTest {
      */
     @Test
     void searchRecipesTakesAListId_butNeverOpensAnotherMembersList() {
-        String adminToken = account.bearerToken(restTemplate);
+        String adminToken = ownersToken();
         TestAccount member = TestAccount.create(usersRepository, rolesRepository, userRolesRepository, passwordEncoder, "USER");
         String adminListId = null;
         String memberListId = null;
         try {
-            adminListId = createList("Mcp admin shelf", adminToken);
+            adminListId = createList("Mcp admin shelf", account.bearerToken(restTemplate));
             memberListId = createList("Mcp member shelf", member.bearerToken(restTemplate));
 
             assertThat(callRaw("search_recipes", "{\"criteria\":{\"listId\":\"" + adminListId + "\"}}", adminToken))
@@ -231,7 +243,7 @@ class McpEndpointTest {
             assertThat(callRaw("search_recipes", "{\"criteria\":{\"sortBy\":\"ADDED_AT\"}}", adminToken))
                     .as("ADDED_AT without a list").contains("\"isError\":true").contains("ADDED_AT");
         } finally {
-            deleteList(adminListId, adminToken);
+            deleteList(adminListId, account.bearerToken(restTemplate));
             deleteList(memberListId, member.bearerToken(restTemplate));
             member.close();
         }
@@ -239,7 +251,7 @@ class McpEndpointTest {
 
     /** One tool as {@code tools/list} describes it. */
     private JsonNode tool(String name) {
-        JsonNode tools = json.readTree(post(LIST_TOOLS, account.bearerToken(restTemplate)).getBody())
+        JsonNode tools = json.readTree(post(LIST_TOOLS, ownersToken()).getBody())
                 .at("/result/tools");
         return tools.valueStream()
                 .filter(tool -> name.equals(tool.get("name").asString()))

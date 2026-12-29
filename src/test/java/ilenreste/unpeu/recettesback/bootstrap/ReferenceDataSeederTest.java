@@ -44,9 +44,9 @@ class ReferenceDataSeederTest {
         seeder().run(null);
 
         ArgumentCaptor<RoleEntity> roles = ArgumentCaptor.forClass(RoleEntity.class);
-        verify(rolesRepository, times(2)).save(roles.capture());
+        verify(rolesRepository, times(3)).save(roles.capture());
         assertThat(roles.getAllValues()).extracting(RoleEntity::getName)
-                .containsExactly("USER", "ADMIN");
+                .containsExactly("USER", "ADMIN", "EXPLOITATION");
 
         ArgumentCaptor<UnitEntity> units = ArgumentCaptor.forClass(UnitEntity.class);
         verify(unitsRepository, times(8)).save(units.capture());

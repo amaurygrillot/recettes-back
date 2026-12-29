@@ -5,11 +5,20 @@
 @username = your-username
 @password = your-password
 
-### Login as an ADMIN account - 200, body is the JWT. Paste it below.
+### Login as the owner (ADMIN and EXPLOITATION, with a second factor) - 403 two-factor-required, with a twoFactorToken
 POST {{host}}/auth/login
 Content-Type: application/json
 
 { "username": "{{username}}", "password": "{{password}}" }
+
+### Finish the login for an MCP client - 200, body is a token valid 12 hours. Paste it below.
+### A wrong code, or one already used - 401; an account that is not the owner's - 403
+@twoFactorToken = PASTE_TWO_FACTOR_TOKEN_HERE
+@code = 123456
+POST {{host}}/auth/login/mcp
+Content-Type: application/json
+
+{ "twoFactorToken": "{{twoFactorToken}}", "code": "{{code}}" }
 
 ###
 @token = PASTE_JWT_HERE
@@ -17,7 +26,7 @@ Content-Type: application/json
 @categoryId = PASTE_CATEGORY_ID_HERE
 @ingredientId = PASTE_INGREDIENT_ID_HERE
 
-### No token - 401 (a logged-in non-admin gets 403)
+### No token - 401 (an ordinary login gets 403, the owner's included)
 POST {{host}}/mcp
 Content-Type: application/json
 Accept: application/json, text/event-stream

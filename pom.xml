@@ -278,6 +278,7 @@
                                 <schemaMapping>TwoFactorSetupVerifiedResponse=ilenreste.unpeu.recettesback.models.users.responses.TwoFactorSetupVerifiedResponse</schemaMapping>
                                 <schemaMapping>RecoveryCodesResponse=ilenreste.unpeu.recettesback.models.users.responses.RecoveryCodesResponse</schemaMapping>
                                 <schemaMapping>AccessTokenResponse=ilenreste.unpeu.recettesback.models.users.responses.AccessTokenResponse</schemaMapping>
+                                <schemaMapping>AdminResponse=ilenreste.unpeu.recettesback.models.users.responses.AdminResponse</schemaMapping>
                                 <schemaMapping>MediaResponse=ilenreste.unpeu.recettesback.models.media.responses.MediaResponse</schemaMapping>
                             </schemaMappings>
                             <configOptions>

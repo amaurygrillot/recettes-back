@@ -1,0 +1,59 @@
+### The administrators of the site
+### Covers: GET /admin/admins, PUT and DELETE /admin/members/{id}/admin-role
+###
+### @adminToken comes from two-factor.http (step 7 or 11), with an administrator's account. Each {{code}} is the one the
+### authenticator application shows, and works ONCE: wait for the next one between two steps. See docs/admin-role.md.
+
+@baseUrl = http://localhost:8080
+@adminToken = <the token of an administrator with a second factor>
+@memberToken = <a token carrying USER only>
+@memberId = <the id of an approved member>
+@ownId = <the administrator's own id>
+@ownerId = <the id of an account holding EXPLOITATION>
+@code = 123456
+
+### 1. List the administrators -> 200
+### After 15 minutes without an admin request -> 403 admin-session-closed (two-factor.http, step 16)
+GET {{baseUrl}}/admin/admins
+Authorization: Bearer {{adminToken}}
+
+### 2. The same as a member -> 403; without a token -> 401
+GET {{baseUrl}}/admin/admins
+Authorization: Bearer {{memberToken}}
+
+### 3. Name an administrator without a code -> 403 two-factor-code-required
+### By an administrator who has no second factor -> 403 two-factor-setup-required
+PUT {{baseUrl}}/admin/members/{{memberId}}/admin-role
+Authorization: Bearer {{adminToken}}
+
+### 4. With a code -> 204, and an e-mail. Their open session stays a member's: they log in again
+### With a code already used -> 403 two-factor-code-invalid
+PUT {{baseUrl}}/admin/members/{{memberId}}/admin-role
+Authorization: Bearer {{adminToken}}
+X-Two-Factor-Code: {{code}}
+
+### 5. The same again, with a new code -> 409 already-admin
+### An account that waits for approval, or is disabled -> 409 account-not-active
+PUT {{baseUrl}}/admin/members/{{memberId}}/admin-role
+Authorization: Bearer {{adminToken}}
+X-Two-Factor-Code: {{code}}
+
+### 6. An account that does not exist -> 404
+PUT {{baseUrl}}/admin/members/nobody/admin-role
+Authorization: Bearer {{adminToken}}
+X-Two-Factor-Code: {{code}}
+
+### 7. Remove their rights -> 204, at once: their next admin request is a 403. Again -> 404
+DELETE {{baseUrl}}/admin/members/{{memberId}}/admin-role
+Authorization: Bearer {{adminToken}}
+X-Two-Factor-Code: {{code}}
+
+### 8. Remove one's own -> 409 own-admin-rights
+DELETE {{baseUrl}}/admin/members/{{ownId}}/admin-role
+Authorization: Bearer {{adminToken}}
+X-Two-Factor-Code: {{code}}
+
+### 9. Remove those of the protected account -> 409 protected-account
+DELETE {{baseUrl}}/admin/members/{{ownerId}}/admin-role
+Authorization: Bearer {{adminToken}}
+X-Two-Factor-Code: {{code}}

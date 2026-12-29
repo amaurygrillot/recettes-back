@@ -15,6 +15,9 @@ takeover went unnoticed by the person it was done to.
 | Second factor turned on, or moved to another phone | `POST /users/two-factor/setup/completion` | the account's address |
 | Second factor turned off | `POST /users/two-factor/disable` | the account's address |
 
+Someone made an administrator gets a welcome instead of a notice (`sendAdminNamedNotice`): nothing of theirs changed
+that they should worry about ([admin-role.md](admin-role.md)). It leaves after the commit as well.
+
 Several changes in one request make **one** e-mail that lists them, sent to the address the account had before the
 request. The old address for an e-mail change is the whole point: whoever took the account changed the address so that
 the owner would not hear of it. Nothing is sent to the new address, whose holder made the change. A first or last name

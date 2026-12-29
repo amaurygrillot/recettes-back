@@ -157,6 +157,16 @@ class SmtpMailServiceTest {
     }
 
     @Test
+    void anAdministratorsWelcome_saysWhatComesNext() {
+        mailService.sendAdminNamedNotice("jane@example.com");
+
+        SimpleMailMessage message = sent();
+        assertThat(message.getSubject()).isEqualTo("Tu es maintenant admin de Mijotine");
+        assertThat(message.getText()).contains("à ta prochaine connexion", "double authentification",
+                "écris à " + CONTACT);
+    }
+
+    @Test
     void aNotice_doesNotThrow_whenDeliveryFails() {
         doThrow(new MailSendException("smtp down")).when(mailSender).send(any(SimpleMailMessage.class));
 

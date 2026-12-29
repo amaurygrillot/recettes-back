@@ -27,4 +27,7 @@ public interface MailService {
      * @param changes what changed, never empty
      */
     void sendAccountChangeNotice(String toEmail, Set<AccountChange> changes);
+
+    /** Tells a member that they are an administrator now, and what comes next. Best-effort, after the commit too. */
+    void sendAdminNamedNotice(String toEmail);
 }

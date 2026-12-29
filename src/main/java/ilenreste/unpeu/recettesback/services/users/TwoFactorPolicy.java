@@ -1,6 +1,5 @@
 package ilenreste.unpeu.recettesback.services.users;
 
-import ilenreste.unpeu.recettesback.entities.users.UserEntity;
 import ilenreste.unpeu.recettesback.exceptions.TwoFactorException;
 import ilenreste.unpeu.recettesback.exceptions.TwoFactorProblem;
 import ilenreste.unpeu.recettesback.properties.TwoFactorProperties;
@@ -10,8 +9,6 @@ import org.springframework.stereotype.Component;
 /** Whether an account has a second factor, and whether an administrator has to use one. See docs/two-factor.md. */
 @Component
 public class TwoFactorPolicy {
-
-    private static final String ADMIN_ROLE = "ADMIN";
 
     private final TwoFactorRepository repository;
     private final TwoFactorProperties properties;
@@ -27,10 +24,6 @@ public class TwoFactorPolicy {
 
     public boolean isRequiredForAdmins() {
         return properties.requiredForAdmins();
-    }
-
-    static boolean isAdmin(UserEntity user) {
-        return user.getRoles().stream().anyMatch(role -> ADMIN_ROLE.equalsIgnoreCase(role.getName()));
     }
 
     /**

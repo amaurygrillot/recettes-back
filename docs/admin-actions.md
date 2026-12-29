@@ -7,7 +7,8 @@ without anyone having to read the server's logs.
 ## What it records
 
 One line of `admin_actions` per action: who (`actor_id`), what (`action_type`), on what (`target_id`), when, and whether
-it worked. The actions are the values of `AdminActionType`: approving or refusing a registration, changing or deleting
+it worked. The actions are the values of `AdminActionType`: approving or refusing a registration, naming an
+administrator or removing their rights, changing or deleting
 **somebody else's** recipe, creating, changing or deleting a category, a tag or a unit, changing or deleting an
 ingredient. Also a **wrong second-factor code** of an administrator, at the login (`LOGIN_CODE_REFUSED`) and when
 reopening the administration (`ADMIN_SPACE_CODE_REFUSED`): whoever typed it had the password, or the open session.

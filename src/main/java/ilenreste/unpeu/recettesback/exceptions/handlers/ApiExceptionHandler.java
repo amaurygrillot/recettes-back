@@ -2,6 +2,8 @@ package ilenreste.unpeu.recettesback.exceptions.handlers;
 
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeListEntity;
 import ilenreste.unpeu.recettesback.exceptions.AccountPendingApprovalException;
+import ilenreste.unpeu.recettesback.exceptions.AdminRoleConflict;
+import ilenreste.unpeu.recettesback.exceptions.AdminRoleConflictException;
 import ilenreste.unpeu.recettesback.exceptions.CommonPasswordException;
 import ilenreste.unpeu.recettesback.exceptions.ForbiddenOperationException;
 import ilenreste.unpeu.recettesback.exceptions.InvalidInputException;
@@ -231,6 +233,14 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<ProblemDetail> handleLastAdministrator(LastAdministratorException exception) {
         return problem(HttpStatus.CONFLICT, LastAdministratorException.TYPE, LastAdministratorException.TITLE,
                 exception.getMessage());
+    }
+
+    /** An administrator's rights that cannot change: see {@link AdminRoleConflict} for each case. */
+    @ExceptionHandler(AdminRoleConflictException.class)
+    ResponseEntity<ProblemDetail> handleAdminRoleConflict(AdminRoleConflictException exception) {
+        AdminRoleConflict conflict = exception.getConflict();
+        log.info("Administrator's rights left unchanged: {}", conflict);
+        return problem(conflict.getType(), conflict.getTitle(), conflict.getDetail());
     }
 
     /** The second factor refuses: see {@link TwoFactorProblem} for each case and its status. */

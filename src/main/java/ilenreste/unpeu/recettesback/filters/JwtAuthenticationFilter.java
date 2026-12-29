@@ -1,5 +1,6 @@
 package ilenreste.unpeu.recettesback.filters;
 
+import ilenreste.unpeu.recettesback.services.users.EffectiveRoles;
 import ilenreste.unpeu.recettesback.services.users.TokenIssuer;
 import ilenreste.unpeu.recettesback.services.users.TokenPurpose;
 import jakarta.servlet.FilterChain;
@@ -24,6 +25,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Authenticates when it can, and declines to decide when it cannot.
@@ -84,11 +86,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     .matcher(HttpMethod.PUT, "/users/reinit-password")
     );
 
-    /** The one place a {@link TokenPurpose#TWO_FACTOR_SETUP} token works. */
-    private static final RequestMatcher TWO_FACTOR_SETUP_ENDPOINTS =
-            PathPatternRequestMatcher.withDefaults().matcher("/users/two-factor/setup/**");
+    /** The one place each token that is not a login works. A purpose missing here works nowhere. */
+    private static final Map<String, RequestMatcher> PURPOSE_ENDPOINTS = Map.of(
+            TokenPurpose.TWO_FACTOR_SETUP.name(),
+            PathPatternRequestMatcher.withDefaults().matcher("/users/two-factor/setup/**"),
+            TokenPurpose.MCP.name(),
+            PathPatternRequestMatcher.withDefaults().matcher("/mcp/**")
+    );
 
     private final JwtDecoder jwtDecoder;
+    private final EffectiveRoles effectiveRoles;
 
     /**
      * Writes the 401 body for a rejected token.
@@ -103,8 +110,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
      */
     private final AuthenticationEntryPoint errorResponder;
 
-    public JwtAuthenticationFilter(JwtDecoder jwtDecoder, AuthenticationEntryPoint errorResponder) {
+    public JwtAuthenticationFilter(JwtDecoder jwtDecoder, EffectiveRoles effectiveRoles,
+                                   AuthenticationEntryPoint errorResponder) {
         this.jwtDecoder = jwtDecoder;
+        this.effectiveRoles = effectiveRoles;
         this.errorResponder = errorResponder;
     }
 
@@ -124,7 +133,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         try {
             Jwt jwt = jwtDecoder.decode(authHeader.substring(BEARER_PREFIX.length()));
-            requireLogin(jwt, request);
+            requirePurposeServed(jwt, request);
             SecurityContextHolder.getContext().setAuthentication(toAuthentication(jwt));
         } catch (JwtException jwtException) {
             if (isCredentialEndpoint(request)) {
@@ -152,14 +161,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     /**
-     * A token of a login that is not finished is no login: refused like a broken one, except for the setup of a second
-     * factor on the routes of that setup. See docs/two-factor.md.
+     * A token made for one purpose is no login: refused like a broken one everywhere but where that purpose is served.
+     * See docs/two-factor.md and docs/mcp-server.md.
      */
-    private static void requireLogin(Jwt jwt, HttpServletRequest request) {
+    private static void requirePurposeServed(Jwt jwt, HttpServletRequest request) {
         String purpose = jwt.getClaimAsString(TokenIssuer.PURPOSE_CLAIM);
-        boolean settingUp = TokenPurpose.TWO_FACTOR_SETUP.name().equals(purpose)
-                && TWO_FACTOR_SETUP_ENDPOINTS.matches(request);
-        if (purpose != null && !settingUp) {
+        if (purpose == null) {
+            return;
+        }
+        RequestMatcher served = PURPOSE_ENDPOINTS.get(purpose);
+        if (served == null || !served.matches(request)) {
             throw new BadJwtException("Not a login token");
         }
     }
@@ -168,14 +179,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         return CREDENTIAL_ENDPOINTS.stream().anyMatch(matcher -> matcher.matches(request));
     }
 
-    /**
-     * A token minted without a {@code roles} claim yields no authorities rather
-     * than a {@link NullPointerException}: the request then fails authorization
-     * as a clean 403, which is what it is, instead of a 500.
-     */
     private JwtAuthenticationToken toAuthentication(Jwt jwt) {
-        List<String> roles = jwt.getClaimAsStringList("roles");
-        List<SimpleGrantedAuthority> authorities = roles == null ? List.of() : roles.stream()
+        List<SimpleGrantedAuthority> authorities = effectiveRoles.of(jwt).stream()
                 .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
                 .toList();
         return new JwtAuthenticationToken(jwt, authorities);

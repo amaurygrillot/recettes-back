@@ -81,6 +81,22 @@ public class SmtpMailService implements MailService {
                 """.formatted(whatChanged(changes), whatToDo(changes)), "account change notice");
     }
 
+    @Override
+    public void sendAdminNamedNotice(String toEmail) {
+        log.info("Sending an administrator's welcome");
+        send(toEmail, "Tu es maintenant admin de Mijotine", """
+                Bonjour,
+
+                Tu fais maintenant partie des admins de Mijotine : tu peux valider les comptes, t'occuper des membres \
+                et modérer les recettes.
+
+                L'espace admin s'ouvrira à ta prochaine connexion. Il est protégé par la double authentification : si \
+                tu ne l'as pas encore activée, mets-la en place avec une application de codes sur ton téléphone.
+
+                Si tu ne t'y attendais pas, écris à %s.
+                """.formatted(contactAddress), "administrator's welcome");
+    }
+
     private static String subjectOf(Set<AccountChange> changes) {
         if (changes.equals(Set.of(AccountChange.PASSWORD_RESET))) {
             return "Ton mot de passe Mijotine a été réinitialisé";
