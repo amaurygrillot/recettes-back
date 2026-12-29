@@ -14,6 +14,12 @@ public enum AdminActionType {
     ADMIN_NAMED(AdminActionTargetType.MEMBER),
     ADMIN_REMOVED(AdminActionTargetType.MEMBER),
 
+    MEMBER_LOGGED_OUT(AdminActionTargetType.MEMBER),
+    MEMBER_SUSPENDED(AdminActionTargetType.MEMBER),
+    MEMBER_REINSTATED(AdminActionTargetType.MEMBER),
+    MEMBER_TWO_FACTOR_RESET(AdminActionTargetType.MEMBER),
+    MEMBER_DELETED(AdminActionTargetType.MEMBER),
+
     /** A wrong code, by somebody who had the administrator's password, or their open session. */
     LOGIN_CODE_REFUSED(AdminActionTargetType.MEMBER),
     ADMIN_SPACE_CODE_REFUSED(AdminActionTargetType.MEMBER),

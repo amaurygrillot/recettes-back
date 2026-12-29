@@ -28,20 +28,20 @@ gate that actually stops that. The alternatives:
   same `401` as a wrong password: that is a moderation switch, and Spring Security checks it before the password.)
 - The right password for a waiting account counts as a success towards the login limits, not as a failure.
 - An administrator, with a token carrying `ADMIN` (`/admin/**` is admin-only in `SecurityFilterConfig`):
-  - `GET /admin/registrations`: the waiting accounts, by username.
-  - `POST /admin/registrations/{id}/approval`: lets the account in (`approved_at` = now). `404` if no account with
-    that id waits (already approved included).
-  - `DELETE /admin/registrations/{id}`: deletes a waiting account, which frees its username and e-mail. `404` for an
-    approved account: its holder deletes it themself ([account-deletion.md](account-deletion.md)). Both go by
-    `AccountDeletionService.delete`.
+  - `GET /admin/registrations`: the waiting accounts, the one waiting the longest first, each with the date it is purged
+    at.
+  - `POST /admin/registrations/{id}/approval`: lets the account in (`approved_at` = now), and an e-mail
+    welcomes them. `409 already-approved` if another administrator was faster, `404` if there is no such account.
+  - `DELETE /admin/registrations/{id}`: deletes a waiting account, which frees its username and e-mail. Nobody is
+    sent anything. `409` for an approved account: that one is a member ([members.md](members.md)).
 - Both leave a line in the journal, refusals included ([admin-actions.md](admin-actions.md)).
 - An account nobody approves is deleted **30 days** after it was created, by the same path
   ([data-retention.md](data-retention.md)).
 - Accounts that existed before the change were approved by the migration `V2__account_approval.sql`.
 
-There is no screen for it yet: the routes are called by hand (`src/test/requests/account-approval.http`), or from
-the MCP server once tools are added for them. Nothing notifies the administrator of a new registration either: the
-back end logs `Created user <id>`, and `GET /admin/registrations` is where to look.
+**The administrators are told by e-mail when somebody registers, and only if nobody was already waiting.** So a robot
+registering a thousand accounts sends them one e-mail, not a thousand. It does not say who registered, and goes to every
+administrator who can log in ([account-notices.md](account-notices.md)).
 
 ## The first administrator of a new database
 

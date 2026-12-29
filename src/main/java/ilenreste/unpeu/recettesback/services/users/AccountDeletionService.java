@@ -74,7 +74,8 @@ public class AccountDeletionService {
     /**
      * Deletes an account and everything it owns, without asking who wants it: the one way an account is deleted,
      * whoever decided it. {@link #deleteOwnAccount} calls it once the holder has proved their password, and
-     * {@link RegistrationService} for an account turned away or left waiting too long (docs/data-retention.md).
+     * {@link MemberService} for an administrator, and {@link RegistrationService} for an account turned away or left
+     * waiting too long (docs/data-retention.md).
      * Callers check what makes the deletion allowed; this method only gets the order right.
      * <p>
      * Lists and recipes before the pictures, so that the pictures they used are unattached when they are looked for;
@@ -105,7 +106,7 @@ public class AccountDeletionService {
         }
         // The last two leaving at the same moment would each count the other: one at a time.
         rolesRepository.lock(AccountRoles.ADMIN);
-        if (usersRepository.countByRoles_NameIgnoreCase(AccountRoles.ADMIN) <= 1) {
+        if (usersRepository.countActiveHolders(AccountRoles.ADMIN) <= 1) {
             log.warn("Refusing to delete account {}: it is the last administrator's", user.getId());
             throw new LastAdministratorException();
         }

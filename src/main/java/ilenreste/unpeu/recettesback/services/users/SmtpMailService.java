@@ -1,5 +1,6 @@
 package ilenreste.unpeu.recettesback.services.users;
 
+import ilenreste.unpeu.recettesback.properties.RetentionProperties;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
@@ -26,19 +27,22 @@ public class SmtpMailService implements MailService {
     private final String resetPasswordUrl;
     private final long resetTokenExpiryMinutes;
     private final String contactAddress;
+    private final long pendingAccountDays;
 
     public SmtpMailService(
             JavaMailSender mailSender,
             @Value("${app.mail.from}") String fromAddress,
             @Value("${app.password-reset.frontend-reset-url}") String resetPasswordUrl,
             @Value("${app.password-reset.token-expiry-minutes:10}") long resetTokenExpiryMinutes,
-            @Value("${app.mail.contact}") String contactAddress
+            @Value("${app.mail.contact}") String contactAddress,
+            RetentionProperties retention
     ) {
         this.mailSender = mailSender;
         this.fromAddress = fromAddress;
         this.resetPasswordUrl = resetPasswordUrl;
         this.resetTokenExpiryMinutes = resetTokenExpiryMinutes;
         this.contactAddress = contactAddress;
+        this.pendingAccountDays = retention.pendingAccount().toDays();
     }
 
     @Override
@@ -97,6 +101,34 @@ public class SmtpMailService implements MailService {
                 """.formatted(contactAddress), "administrator's welcome");
     }
 
+    @Override
+    public void sendAccountApprovedNotice(String toEmail) {
+        log.info("Sending a new member's welcome");
+        send(toEmail, "Bienvenue sur Mijotine", """
+                Bonjour,
+
+                Ton compte Mijotine est validé : tu peux maintenant te connecter, ajouter tes recettes et ranger \
+                celles des autres dans tes listes.
+
+                À tout de suite en cuisine !
+                """, "new member's welcome");
+    }
+
+    @Override
+    public void sendRegistrationNotice(String toEmail) {
+        log.info("Sending a registration notice");
+        send(toEmail, "Un compte attend ta validation sur Mijotine", """
+                Bonjour,
+
+                Quelqu'un vient de s'inscrire sur Mijotine et attend qu'un admin valide son compte.
+
+                Va dans l'espace admin, à la page « Comptes en attente ». Sans réponse, le compte est supprimé au \
+                bout de %d jours.
+
+                Tu ne recevras pas d'autre e-mail tant que quelqu'un attend.
+                """.formatted(pendingAccountDays), "registration notice");
+    }
+
     private static String subjectOf(Set<AccountChange> changes) {
         if (changes.equals(Set.of(AccountChange.PASSWORD_RESET))) {
             return "Ton mot de passe Mijotine a été réinitialisé";
@@ -124,6 +156,8 @@ public class SmtpMailService implements MailService {
             case PASSWORD_RESET -> "ton mot de passe, avec le lien « Mot de passe oublié »";
             case TWO_FACTOR_ENABLED -> "la double authentification, qui vient d'être activée";
             case TWO_FACTOR_DISABLED -> "la double authentification, qui vient d'être désactivée";
+            case TWO_FACTOR_RESET -> "la double authentification, qu'un admin vient de remettre à zéro : ton mot de "
+                    + "passe suffit pour te connecter, en attendant que tu la réactives";
             case TWO_FACTOR_PHONE -> "le téléphone qui donne tes codes de connexion";
         };
     }

@@ -1,5 +1,6 @@
 package ilenreste.unpeu.recettesback.services.users;
 
+import ilenreste.unpeu.recettesback.properties.RetentionProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -9,6 +10,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,7 +38,8 @@ class SmtpMailServiceTest {
     void setUp() {
         mailSender = mock(JavaMailSender.class);
         mailService = new SmtpMailService(
-                mailSender, "no-reply@recettes.local", RESET_URL, 10, CONTACT
+                mailSender, "no-reply@recettes.local", RESET_URL, 10, CONTACT,
+                new RetentionProperties(Duration.ofDays(30), Duration.ofDays(365), Duration.ofHours(1))
         );
     }
 
@@ -164,6 +167,24 @@ class SmtpMailServiceTest {
         assertThat(message.getSubject()).isEqualTo("Tu es maintenant admin de Mijotine");
         assertThat(message.getText()).contains("à ta prochaine connexion", "double authentification",
                 "écris à " + CONTACT);
+    }
+
+    @Test
+    void aNewMembersWelcome_saysTheyCanLogIn() {
+        mailService.sendAccountApprovedNotice("jane@example.com");
+
+        SimpleMailMessage message = sent();
+        assertThat(message.getSubject()).isEqualTo("Bienvenue sur Mijotine");
+        assertThat(message.getText()).contains("tu peux maintenant te connecter");
+    }
+
+    @Test
+    void aRegistrationNotice_saysWhereToGo_andHowLongTheAccountWaits() {
+        mailService.sendRegistrationNotice("admin@example.com");
+
+        SimpleMailMessage message = sent();
+        assertThat(message.getTo()).containsExactly("admin@example.com");
+        assertThat(message.getText()).contains("« Comptes en attente »", "au bout de 30 jours");
     }
 
     @Test

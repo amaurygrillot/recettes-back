@@ -305,6 +305,11 @@ Whatever an administrator does to the shared vocabulary, to an account or to som
 new administrator's action needs its `AdminActionType`. The journal holds ids and never a username or a title. See
 [docs/admin-actions.md](docs/admin-actions.md).
 
+### Members
+
+`MemberService` is what an administrator does to an account. Every such change starts with `AdminChanges.begin`, which
+makes them wait for each other and checks the caller again. See [docs/members.md](docs/members.md).
+
 ### Roles
 
 `AccountRoles` names them. An administrator names others through `AdminRoleService`; `EXPLOITATION` is only ever given in

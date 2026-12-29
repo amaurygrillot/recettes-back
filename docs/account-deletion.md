@@ -2,8 +2,9 @@
 
 Decided on 2026-12-21, before the public opening of https://mijotine.fr: the right to erasure (GDPR, article 17) is an
 item of the go-live checklist. A signed-in member deletes **their own** account, and confirms it with their current
-password. Nobody deletes somebody else's account through this route; an administrator who must remove a member does it
-by hand for now (rejecting a *waiting* account is `DELETE /admin/registrations/{id}`, `docs/account-approval.md`).
+password. Nobody deletes somebody else's account through this route: an administrator has `DELETE /admin/members/{id}`, with
+a code ([members.md](members.md)), and `DELETE /admin/registrations/{id}` for a *waiting* account
+([account-approval.md](account-approval.md)).
 
 ## The route
 
@@ -36,7 +37,7 @@ field says nothing about the password.
 ## What happens to the member's data
 
 Everything runs in **one transaction** (`AccountDeletionService.deleteOwnAccount`, whose deletion proper is
-`AccountDeletionService.delete`: an administrator's rejection of a waiting account and the purge of the accounts left
+`AccountDeletionService.delete`: an administrator's deletion of a member, their rejection of a waiting account and the purge of the accounts left
 waiting take the same path, see [data-retention.md](data-retention.md)): a failure anywhere leaves the account
 and all of its data in place. Files are deleted **after the commit**, as everywhere else (`MediaService.deleteAfterCommit`),
 so a rollback never leaves a row pointing at a deleted file.
@@ -89,15 +90,15 @@ that is not there, or a foreign key that refused the insert — a 404 or a 500 d
 account fails validation like an expired one, so `JwtAuthenticationFilter` answers **401** with the usual problem body,
 and the credential routes (`POST /auth/login`, ...) ignore it as they ignore any broken token. The cost is a primary-key
 lookup per authenticated request, which is nothing at this application's scale. It does not check `enabled` or
-`approvedAt`: those are login-time rules, and widening the validator to them is a separate decision.
+`approvedAt`, which are login-time rules: disabling an account raises its `tokenVersion`, so its tokens die anyway.
 
 ## The last administrator
 
 An administrator may delete their own account, unless they are the **last** one: nobody could then approve a
 registration (`docs/account-approval.md`), and making a new administrator would take a hand-written SQL statement on the
 server. That is a `409` with its own `type` (`LastAdministratorException`), so the front can say why and what to do
-(name another administrator first). The count is not locked: two last administrators deleting themselves at the same
-instant could both pass. With one or two administrators who know each other, that is accepted.
+(name another administrator first). Only administrators who can log in count, a disabled
+one does not. Two last administrators leaving at the same instant wait for each other, so one stays.
 
 ## Not done here
 

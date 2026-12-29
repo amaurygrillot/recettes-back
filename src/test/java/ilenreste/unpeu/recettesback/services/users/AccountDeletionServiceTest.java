@@ -94,7 +94,7 @@ class AccountDeletionServiceTest {
                 .isInstanceOf(ForbiddenOperationException.class);
 
         // Checked before the administrator count: a token alone learns nothing about the account.
-        verify(usersRepository, never()).countByRoles_NameIgnoreCase("ADMIN");
+        verify(usersRepository, never()).countActiveHolders("ADMIN");
         verify(usersRepository, never()).delete(user);
         verifyNoInteractions(recipeListService, recipeService, mediaService);
     }
@@ -104,7 +104,7 @@ class AccountDeletionServiceTest {
         UserEntity user = account("admin-1", "USER", "ADMIN");
         when(usersRepository.findById("admin-1")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("Password1234!", "hash")).thenReturn(true);
-        when(usersRepository.countByRoles_NameIgnoreCase("ADMIN")).thenReturn(1L);
+        when(usersRepository.countActiveHolders("ADMIN")).thenReturn(1L);
 
         assertThatThrownBy(() -> service.deleteOwnAccount("admin-1", REQUEST))
                 .isInstanceOf(LastAdministratorException.class);
@@ -118,7 +118,7 @@ class AccountDeletionServiceTest {
         UserEntity user = account("admin-1", "USER", "ADMIN");
         when(usersRepository.findById("admin-1")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("Password1234!", "hash")).thenReturn(true);
-        when(usersRepository.countByRoles_NameIgnoreCase("ADMIN")).thenReturn(2L);
+        when(usersRepository.countActiveHolders("ADMIN")).thenReturn(2L);
 
         service.deleteOwnAccount("admin-1", REQUEST);
 

@@ -120,11 +120,17 @@ abstract class TwoFactorHttpSupport {
                 member.id()).forEach(recipesRepository::deleteById);
         jdbcTemplate.update("delete from categories where id = ?", categoryId);
         jdbcTemplate.update("delete from ingredients where created_by_id in (?, ?)", admin.id(), member.id());
+        jdbcTemplate.update("delete from recipe_lists where owner_id in (?, ?)", admin.id(), member.id());
         admin.close();
         member.close();
     }
 
     // ------------------------------------------------------------------------------------------------------ helpers
+
+    /** One more account, closed by the test. */
+    protected TestAccount account(String... roles) {
+        return TestAccount.create(usersRepository, rolesRepository, userRolesRepository, passwordEncoder, roles);
+    }
 
     /** Logs in and sets a phone up, from the account page. */
     protected Phone protect(TestAccount account) {

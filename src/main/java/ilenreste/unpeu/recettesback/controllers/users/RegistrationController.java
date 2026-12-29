@@ -1,7 +1,7 @@
 package ilenreste.unpeu.recettesback.controllers.users;
 
 import ilenreste.unpeu.recettesback.api.RegistrationsApi;
-import ilenreste.unpeu.recettesback.models.users.responses.UserResponse;
+import ilenreste.unpeu.recettesback.models.users.responses.RegistrationResponse;
 import ilenreste.unpeu.recettesback.services.users.RegistrationService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,7 +22,7 @@ public class RegistrationController implements RegistrationsApi {
     }
 
     @Override
-    public ResponseEntity<List<UserResponse>> listPendingRegistrations() {
+    public ResponseEntity<List<RegistrationResponse>> listPendingRegistrations() {
         return ResponseEntity.ok(registrationService.listPending());
     }
 

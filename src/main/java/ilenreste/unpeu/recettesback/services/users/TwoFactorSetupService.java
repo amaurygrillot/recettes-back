@@ -133,6 +133,7 @@ public class TwoFactorSetupService {
         repository.save(new TwoFactorEntity(userId, secrets.encrypt(userId, state.secret()),
                 current == null ? clock.instant() : current.getActivatedAt(), state.verifiedStep()));
         recoveryCodes.replaceAll(userId, state.recoveryCodeHashes());
+        user.setTwoFactorResetAt(null);
         adminSessionsRepository.deleteAllOf(userId);
         AccountChange change = current == null ? AccountChange.TWO_FACTOR_ENABLED : AccountChange.TWO_FACTOR_PHONE;
         events.publishEvent(new AccountChangedEvent(userId, user.getEmail(), Set.of(change)));

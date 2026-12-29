@@ -1,5 +1,6 @@
 package ilenreste.unpeu.recettesback.services.users;
 
+import ilenreste.unpeu.recettesback.configuration.TimeConfig;
 import ilenreste.unpeu.recettesback.entities.users.AdminActionEntity;
 import ilenreste.unpeu.recettesback.exceptions.InvalidInputException;
 import ilenreste.unpeu.recettesback.models.users.AdminActionTargetType;
@@ -18,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -36,9 +36,6 @@ import java.util.stream.Stream;
 @Log4j2
 @Service
 public class AdminActionService {
-
-    /** The days of the journal are those of the people who read it, whatever the server's clock is set to. */
-    private static final ZoneId SITE_ZONE = ZoneId.of("Europe/Paris");
 
     /**
      * Bounds for an absent criterion, real ones because PostgreSQL cannot type a null timestamp in a comparison, and
@@ -101,7 +98,7 @@ public class AdminActionService {
     }
 
     private static Instant midnight(LocalDate day) {
-        return day.atStartOfDay(SITE_ZONE).toInstant();
+        return day.atStartOfDay(TimeConfig.SITE_ZONE).toInstant();
     }
 
     private Map<String, String> usernamesOn(Page<AdminActionEntity> page) {

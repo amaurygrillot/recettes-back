@@ -1,0 +1,96 @@
+### The members, seen by an administrator
+### Covers: GET /admin/members, GET and DELETE /admin/members/{id}, POST …/logout-everywhere, PUT and DELETE …/suspension,
+###         POST …/two-factor-reset
+###
+### @adminToken comes from two-factor.http, with an administrator's account. Each {{code}} is the one the authenticator
+### application shows, and works ONCE. See docs/members.md.
+
+@baseUrl = http://localhost:8080
+@adminToken = <the token of an administrator with a second factor>
+@memberToken = <a token carrying USER only>
+@memberId = <the id of an approved member>
+@otherAdminId = <the id of another administrator with a second factor>
+@ownId = <the administrator's own id>
+@ownerId = <the id of an account holding EXPLOITATION>
+@code = 123456
+
+### 1. List the members, newest first -> 200
+GET {{baseUrl}}/admin/members
+Authorization: Bearer {{adminToken}}
+
+
+### 2. Search part of a name, sorted by number of recipes -> 200
+GET {{baseUrl}}/admin/members?name=lu&sortBy=RECIPE_COUNT&direction=DESC
+Authorization: Bearer {{adminToken}}
+
+
+### 3. The administrators only -> 200
+GET {{baseUrl}}/admin/members?adminsOnly=true&sortBy=USERNAME&direction=ASC
+Authorization: Bearer {{adminToken}}
+
+
+### 4. An unknown sort -> 400
+GET {{baseUrl}}/admin/members?sortBy=PASSWORD
+Authorization: Bearer {{adminToken}}
+
+
+### 5. The same as a member -> 403; without a token -> 401
+GET {{baseUrl}}/admin/members
+Authorization: Bearer {{memberToken}}
+
+
+### 6. Read one -> 200: the number of lists, never what is in them
+### An unknown id, or an account waiting for approval -> 404
+GET {{baseUrl}}/admin/members/{{memberId}}
+Authorization: Bearer {{adminToken}}
+
+
+### 7. End their sessions -> 204: their next request is a 401
+POST {{baseUrl}}/admin/members/{{memberId}}/logout-everywhere
+Authorization: Bearer {{adminToken}}
+
+
+### 8. Disable -> 204, at once. Again -> 204. Their login is then a 401
+### Another administrator's account, without a code -> 403 two-factor-code-required
+PUT {{baseUrl}}/admin/members/{{memberId}}/suspension
+Authorization: Bearer {{adminToken}}
+
+
+### 9. Enable again -> 204
+DELETE {{baseUrl}}/admin/members/{{memberId}}/suspension
+Authorization: Bearer {{adminToken}}
+
+
+### 10. Reset their second factor -> 204, and an e-mail. They have none -> 409 two-factor-not-active
+POST {{baseUrl}}/admin/members/{{memberId}}/two-factor-reset
+Authorization: Bearer {{adminToken}}
+
+
+### 11. Another administrator's, with a code -> 204
+POST {{baseUrl}}/admin/members/{{otherAdminId}}/two-factor-reset
+Authorization: Bearer {{adminToken}}
+X-Two-Factor-Code: {{code}}
+
+
+### 12. Disable oneself -> 409 own-account
+PUT {{baseUrl}}/admin/members/{{ownId}}/suspension
+Authorization: Bearer {{adminToken}}
+
+
+### 13. Disable the protected account -> 409 protected-account
+PUT {{baseUrl}}/admin/members/{{ownerId}}/suspension
+Authorization: Bearer {{adminToken}}
+
+
+### 14. Delete without a code -> 403 two-factor-code-required
+### By an administrator without a second factor -> 403 two-factor-setup-required
+DELETE {{baseUrl}}/admin/members/{{memberId}}
+Authorization: Bearer {{adminToken}}
+
+
+### 15. Delete with a code -> 204, with their recipes and lists. Again, with a new code -> 404
+### A code already used -> 403 two-factor-code-invalid; five wrong ones in five minutes -> 429
+DELETE {{baseUrl}}/admin/members/{{memberId}}
+Authorization: Bearer {{adminToken}}
+X-Two-Factor-Code: {{code}}
+

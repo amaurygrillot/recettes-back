@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Configuration;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.ZoneId;
 
 /**
  * The application's source of "now".
@@ -34,6 +35,9 @@ import java.time.Duration;
  */
 @Configuration
 public class TimeConfig {
+
+    /** The time zone of the site's days: what « today » is for its members, wherever the server runs. */
+    public static final ZoneId SITE_ZONE = ZoneId.of("Europe/Paris");
 
     private static final Duration MICROSECOND = Duration.ofNanos(1_000);
 

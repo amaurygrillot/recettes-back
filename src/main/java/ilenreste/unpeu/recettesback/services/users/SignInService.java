@@ -1,5 +1,6 @@
 package ilenreste.unpeu.recettesback.services.users;
 
+import ilenreste.unpeu.recettesback.configuration.TimeConfig;
 import ilenreste.unpeu.recettesback.exceptions.ForbiddenOperationException;
 import ilenreste.unpeu.recettesback.exceptions.TwoFactorException;
 import ilenreste.unpeu.recettesback.exceptions.TwoFactorLoginException;
@@ -13,6 +14,8 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.UUID;
 
 /**
@@ -31,10 +34,11 @@ public class SignInService {
     private final JwtDecoder jwtDecoder;
     private final UsersRepository usersRepository;
     private final ClientAddressResolver clientAddress;
+    private final Clock clock;
 
     public SignInService(TwoFactorPolicy policy, TwoFactorVerifier verifier, AdminSpace adminSpace,
                          AdminActionJournal journal, TokenIssuer tokenIssuer, JwtDecoder jwtDecoder,
-                         UsersRepository usersRepository, ClientAddressResolver clientAddress) {
+                         UsersRepository usersRepository, ClientAddressResolver clientAddress, Clock clock) {
         this.policy = policy;
         this.verifier = verifier;
         this.adminSpace = adminSpace;
@@ -43,6 +47,7 @@ public class SignInService {
         this.jwtDecoder = jwtDecoder;
         this.usersRepository = usersRepository;
         this.clientAddress = clientAddress;
+        this.clock = clock;
     }
 
     /**
@@ -147,6 +152,7 @@ public class SignInService {
         if (codeGiven && isAdmin(member)) {
             adminSpace.open(tokenId, member.getId());
         }
+        usersRepository.recordLogin(member.getId(), LocalDate.ofInstant(clock.instant(), TimeConfig.SITE_ZONE));
         // By id, never by username (docs/security-logging.md).
         log.info("Login succeeded for user {} from {}", member.getId(), clientAddress.currentAddress());
         return tokenIssuer.issue(member, tokenId);

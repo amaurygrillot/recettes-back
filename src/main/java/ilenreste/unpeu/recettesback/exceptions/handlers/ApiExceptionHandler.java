@@ -2,13 +2,13 @@ package ilenreste.unpeu.recettesback.exceptions.handlers;
 
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeListEntity;
 import ilenreste.unpeu.recettesback.exceptions.AccountPendingApprovalException;
-import ilenreste.unpeu.recettesback.exceptions.AdminRoleConflict;
-import ilenreste.unpeu.recettesback.exceptions.AdminRoleConflictException;
 import ilenreste.unpeu.recettesback.exceptions.CommonPasswordException;
 import ilenreste.unpeu.recettesback.exceptions.ForbiddenOperationException;
 import ilenreste.unpeu.recettesback.exceptions.InvalidInputException;
 import ilenreste.unpeu.recettesback.exceptions.InvalidReferenceException;
 import ilenreste.unpeu.recettesback.exceptions.LastAdministratorException;
+import ilenreste.unpeu.recettesback.exceptions.MemberConflict;
+import ilenreste.unpeu.recettesback.exceptions.MemberConflictException;
 import ilenreste.unpeu.recettesback.exceptions.RateLimitExceededException;
 import ilenreste.unpeu.recettesback.exceptions.RecipeListConflict;
 import ilenreste.unpeu.recettesback.exceptions.RecipeListConflictException;
@@ -235,11 +235,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 exception.getMessage());
     }
 
-    /** An administrator's rights that cannot change: see {@link AdminRoleConflict} for each case. */
-    @ExceptionHandler(AdminRoleConflictException.class)
-    ResponseEntity<ProblemDetail> handleAdminRoleConflict(AdminRoleConflictException exception) {
-        AdminRoleConflict conflict = exception.getConflict();
-        log.info("Administrator's rights left unchanged: {}", conflict);
+    /** A member's account that an administrator cannot change that way: see {@link MemberConflict} for each case. */
+    @ExceptionHandler(MemberConflictException.class)
+    ResponseEntity<ProblemDetail> handleMemberConflict(MemberConflictException exception) {
+        MemberConflict conflict = exception.getConflict();
+        log.info("Account left unchanged: {}", conflict);
         return problem(conflict.getType(), conflict.getTitle(), conflict.getDetail());
     }
 

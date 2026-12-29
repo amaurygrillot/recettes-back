@@ -64,6 +64,8 @@ tags:
     description: The second factor of the caller's own account. See docs/two-factor.md.
   - name: Admin session
     description: Opening the administration again after it closed. See docs/two-factor.md.
+  - name: Members
+    description: The members, for the administrators of the site. See docs/members.md.
   - name: Admins
     description: Who administers the site. See docs/admin-role.md.
   - name: Admin actions
@@ -186,15 +188,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
         '429':
-          description: >-
-            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
-          headers:
-            Retry-After:
-              $ref: '#/components/headers/RetryAfter'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetail'
+          $ref: '#/components/responses/TooManyWrongCodes'
 
   /auth/login/mcp:
     post:
@@ -238,15 +232,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
         '429':
-          description: >-
-            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
-          headers:
-            Retry-After:
-              $ref: '#/components/headers/RetryAfter'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetail'
+          $ref: '#/components/responses/TooManyWrongCodes'
 
   /auth/reinit-password:
     post:
@@ -335,7 +321,9 @@ paths:
       tags: [Registrations]
       operationId: listPendingRegistrations
       summary: List the accounts waiting for approval
-      description: Every account not approved yet, by username. Requires the `ADMIN` role.
+      description: >-
+        Every account not approved yet, the one waiting the longest first, with the date it is deleted at if nobody
+        approves it. Requires the `ADMIN` role.
       security:
         - bearerAuth: []
       x-required-role: ADMIN
@@ -347,7 +335,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/UserResponse'
+                  $ref: '#/components/schemas/RegistrationResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -359,8 +347,8 @@ paths:
       operationId: approveRegistration
       summary: Approve an account
       description: >-
-        Lets the account log in. Requires the `ADMIN` role. An account that is not waiting (already approved, or no
-        such account) is a 404.
+        Lets the account log in; an e-mail tells its holder. Requires the `ADMIN` role. An account approved already is
+        a 409, one that does not exist (any more) a 404.
       security:
         - bearerAuth: []
       x-required-role: ADMIN
@@ -375,6 +363,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: Approved already, by another administrator maybe (`type` `urn:recettes:problem:already-approved`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
 
   /admin/registrations/{id}:
     delete:
@@ -383,7 +377,7 @@ paths:
       summary: Reject an account
       description: >-
         Deletes an account that is still waiting for approval, which frees its username and e-mail. Requires the
-        `ADMIN` role. An approved account is never deleted here: it is a 404, like an account that does not exist.
+        `ADMIN` role. An approved account is never deleted here: it is a 409.
       security:
         - bearerAuth: []
       x-required-role: ADMIN
@@ -398,6 +392,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: Approved already, by another administrator maybe (`type` `urn:recettes:problem:already-approved`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
 
   # -------------------------------------------------------------------------------------------------- two factor
   /users/two-factor:
@@ -463,15 +463,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
         '429':
-          description: >-
-            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
-          headers:
-            Retry-After:
-              $ref: '#/components/headers/RetryAfter'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetail'
+          $ref: '#/components/responses/TooManyWrongCodes'
         '503':
           description: >-
             The server has no encryption key (`type` `urn:recettes:problem:two-factor-unavailable`). Not
@@ -626,15 +618,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
         '429':
-          description: >-
-            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
-          headers:
-            Retry-After:
-              $ref: '#/components/headers/RetryAfter'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetail'
+          $ref: '#/components/responses/TooManyWrongCodes'
 
   /users/two-factor/disable:
     post:
@@ -677,15 +661,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
         '429':
-          description: >-
-            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
-          headers:
-            Retry-After:
-              $ref: '#/components/headers/RetryAfter'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetail'
+          $ref: '#/components/responses/TooManyWrongCodes'
 
   # ------------------------------------------------------------------------------------------------ admin session
   /admin/session:
@@ -732,15 +708,234 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
         '429':
+          $ref: '#/components/responses/TooManyWrongCodes'
+
+  # ------------------------------------------------------------------------------------------------------- members
+  /admin/members:
+    get:
+      # Hand-written signature (MemberController.searchMembers), for the same reason as GET /recipes.
+      x-internal: true
+      tags: [Members]
+      operationId: searchMembers
+      summary: Search the members
+      description: >-
+        A page of the approved accounts, the newest first unless `sortBy` says otherwise. The accounts waiting for
+        approval are at `/admin/registrations`. Requires the `ADMIN` role.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - name: name
+          in: query
+          description: Part of the username, the first name or the last name, whatever the case.
+          schema:
+            type: string
+            maxLength: 100
+        - name: adminsOnly
+          in: query
+          description: Only the administrators.
+          schema:
+            type: boolean
+        - name: sortBy
+          in: query
           description: >-
-            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
-          headers:
-            Retry-After:
-              $ref: '#/components/headers/RetryAfter'
+            The column to order by, from a closed set. Defaults to `CREATED_AT`. Any other value is a 400. With
+            `LAST_LOGIN`, those without a date come last in both directions.
+          schema:
+            type: string
+            enum: [CREATED_AT, USERNAME, RECIPE_COUNT, LIST_COUNT, LAST_LOGIN]
+        - name: direction
+          in: query
+          description: Defaults to `DESC`.
+          schema:
+            type: string
+            enum: [ASC, DESC]
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: A page of members.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageMemberSummaryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/members/{id}:
+    get:
+      tags: [Members]
+      operationId: getMember
+      summary: Read a member
+      description: >-
+        Their recipes are at `GET /recipes?authorId=`. Their lists are private: only how many there are. Requires the
+        `ADMIN` role. An account waiting for approval is a 404.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: The member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Members]
+      operationId: deleteMember
+      summary: Delete a member
+      description: >-
+        For good, with their recipes, also out of the lists of others, their lists and their pictures. Always needs a
+        fresh code in `X-Two-Factor-Code`. Requires the `ADMIN` role.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/TwoFactorCode'
+      responses:
+        '204':
+          description: Done.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdminCodeForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            It is the caller's own account (`type` `urn:recettes:problem:own-account`), or a protected one
+            (`urn:recettes:problem:protected-account`).
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
+        '429':
+          $ref: '#/components/responses/TooManyWrongCodes'
+
+  /admin/members/{id}/logout-everywhere:
+    post:
+      tags: [Members]
+      operationId: logoutMemberEverywhere
+      summary: End every session of a member
+      description: >-
+        They can log in again. Requires the `ADMIN` role.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Done.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/members/{id}/suspension:
+    put:
+      tags: [Members]
+      operationId: suspendMember
+      summary: Disable an account
+      description: >-
+        At once: its sessions end and it can no longer log in. Its recipes stay online. For another administrator, needs
+        a fresh code in `X-Two-Factor-Code`. Requires the `ADMIN` role. An account already disabled is a 204 too.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/TwoFactorCode'
+      responses:
+        '204':
+          description: Done.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdminCodeForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            It is the caller's own account (`type` `urn:recettes:problem:own-account`), or a protected one
+            (`urn:recettes:problem:protected-account`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '429':
+          $ref: '#/components/responses/TooManyWrongCodes'
+    delete:
+      tags: [Members]
+      operationId: reinstateMember
+      summary: Enable an account again
+      description: >-
+        It can log in again, with the same rights. Requires the `ADMIN` role. An account that is not disabled is a 204
+        too.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Done.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/members/{id}/two-factor-reset:
+    post:
+      tags: [Members]
+      operationId: resetMemberTwoFactor
+      summary: Turn off the second factor of a member
+      description: >-
+        For someone who lost their phone and their recovery codes; an e-mail tells them. For another administrator, needs
+        a fresh code in `X-Two-Factor-Code`. Requires the `ADMIN` role.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/TwoFactorCode'
+      responses:
+        '204':
+          description: Done.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdminCodeForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            No second factor is active (`type` `urn:recettes:problem:two-factor-not-active`), or it is the caller's own
+            account (`urn:recettes:problem:own-account`), or a protected one
+            (`urn:recettes:problem:protected-account`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '429':
+          $ref: '#/components/responses/TooManyWrongCodes'
 
   # -------------------------------------------------------------------------------------------------------- admins
   /admin/admins:
@@ -786,16 +981,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: >-
-            The caller is not an administrator; or the administration is closed (`type`
-            `urn:recettes:problem:admin-session-closed`); or the code is missing
-            (`urn:recettes:problem:two-factor-code-required`) or wrong
-            (`urn:recettes:problem:two-factor-code-invalid`); or the caller has no second factor yet
-            (`urn:recettes:problem:two-factor-setup-required`).
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetail'
+          $ref: '#/components/responses/AdminCodeForbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -807,15 +993,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
         '429':
-          description: >-
-            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
-          headers:
-            Retry-After:
-              $ref: '#/components/headers/RetryAfter'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetail'
+          $ref: '#/components/responses/TooManyWrongCodes'
     delete:
       tags: [Admins]
       operationId: removeAdmin
@@ -836,16 +1014,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: >-
-            The caller is not an administrator; or the administration is closed (`type`
-            `urn:recettes:problem:admin-session-closed`); or the code is missing
-            (`urn:recettes:problem:two-factor-code-required`) or wrong
-            (`urn:recettes:problem:two-factor-code-invalid`); or the caller has no second factor yet
-            (`urn:recettes:problem:two-factor-setup-required`).
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetail'
+          $ref: '#/components/responses/AdminCodeForbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -857,15 +1026,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
         '429':
-          description: >-
-            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
-          headers:
-            Retry-After:
-              $ref: '#/components/headers/RetryAfter'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetail'
+          $ref: '#/components/responses/TooManyWrongCodes'
 
   # ------------------------------------------------------------------------------------------------ admin actions
   /admin/actions:
@@ -906,7 +1067,9 @@ paths:
           schema:
             type: string
             enum:
-              [REGISTRATION_APPROVED, REGISTRATION_REJECTED, ADMIN_NAMED, ADMIN_REMOVED, LOGIN_CODE_REFUSED, ADMIN_SPACE_CODE_REFUSED, RECIPE_UPDATED, RECIPE_DELETED,
+              [REGISTRATION_APPROVED, REGISTRATION_REJECTED, ADMIN_NAMED, ADMIN_REMOVED,
+               MEMBER_LOGGED_OUT, MEMBER_SUSPENDED, MEMBER_REINSTATED, MEMBER_TWO_FACTOR_RESET, MEMBER_DELETED,
+               LOGIN_CODE_REFUSED, ADMIN_SPACE_CODE_REFUSED, RECIPE_UPDATED, RECIPE_DELETED,
                CATEGORY_CREATED, CATEGORY_UPDATED, CATEGORY_DELETED, TAG_CREATED, TAG_UPDATED, TAG_DELETED,
                UNIT_CREATED, UNIT_UPDATED, UNIT_DELETED, INGREDIENT_UPDATED, INGREDIENT_DELETED]
         - $ref: '#/components/parameters/Page'
@@ -1314,15 +1477,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '429':
-          description: >-
-            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
-          headers:
-            Retry-After:
-              $ref: '#/components/headers/RetryAfter'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetail'
+          $ref: '#/components/responses/TooManyWrongCodes'
     delete:
       tags: [Recipes]
       operationId: deleteRecipe
@@ -1352,15 +1507,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '429':
-          description: >-
-            Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
-          headers:
-            Retry-After:
-              $ref: '#/components/headers/RetryAfter'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetail'
+          $ref: '#/components/responses/TooManyWrongCodes'
 
   # ------------------------------------------------------------------------------------------------ recipe lists
   /lists:
@@ -2529,7 +2676,8 @@ components:
       in: header
       description: >-
         A fresh code of the authenticator application. For a recipe, needed only by an administrator who has a second
-        factor and acts on somebody else's. For an administrator's rights, always.
+        factor and acts on somebody else's. To disable an account or reset its second factor, needed when it is
+        another administrator's. To delete an account or change an administrator's rights, always.
       schema:
         type: string
         maxLength: 32
@@ -2608,6 +2756,27 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ProblemDetail'
+    AdminCodeForbidden:
+      description: >-
+        The caller is not an administrator; or the administration is closed (`type`
+        `urn:recettes:problem:admin-session-closed`); or the code is missing
+        (`urn:recettes:problem:two-factor-code-required`) or wrong
+        (`urn:recettes:problem:two-factor-code-invalid`); or the caller has no second factor yet
+        (`urn:recettes:problem:two-factor-setup-required`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    TooManyWrongCodes:
+      description: >-
+        Too many wrong codes for this account: 5 in 5 minutes, or 20 in a day.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
     TooManyRequests:
       description: This caller has used up its allowance. The request itself is fine; try again after the delay.
       headers:
@@ -2671,6 +2840,97 @@ components:
           maxLength: 254
 
     # ------------------------------------------------------------------------------------------------- two factor
+    MemberSummaryResponse:
+      type: object
+      required: [id, username, admin, suspended, recipeCount, listCount, createdAt, lastLoginOn]
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        admin:
+          type: boolean
+        suspended:
+          type: boolean
+        recipeCount:
+          type: integer
+          format: int64
+        listCount:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        lastLoginOn:
+          type: string
+          format: date
+          nullable: true
+          description: The day, in Paris time. Null when they have not logged in since it is recorded.
+    MemberResponse:
+      type: object
+      required: [id, username, email, firstname, lastname, admin, suspended, protectedAccount, twoFactorActive, recipeCount, listCount, createdAt, approvedAt, lastLoginOn]
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        email:
+          type: string
+        firstname:
+          type: string
+          nullable: true
+        lastname:
+          type: string
+          nullable: true
+        admin:
+          type: boolean
+        suspended:
+          type: boolean
+        protectedAccount:
+          type: boolean
+          description: Nobody can disable it, delete it or take its rights away here.
+        twoFactorActive:
+          type: boolean
+        recipeCount:
+          type: integer
+          format: int64
+        listCount:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        approvedAt:
+          type: string
+          format: date-time
+        lastLoginOn:
+          type: string
+          format: date
+          nullable: true
+          description: The day, in Paris time. Null when they have not logged in since it is recorded.
+    RegistrationResponse:
+      type: object
+      required: [id, username, email, firstname, lastname, createdAt, purgedAt]
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        email:
+          type: string
+        firstname:
+          type: string
+          nullable: true
+        lastname:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        purgedAt:
+          type: string
+          format: date-time
+          description: When it is deleted if nobody approves it by then.
     AdminResponse:
       type: object
       required: [id, username, twoFactorActive, grantedAt, grantedById, grantedByUsername, protectedAccount]
@@ -2750,7 +3010,7 @@ components:
           maxLength: 4000
     TwoFactorStatusResponse:
       type: object
-      required: [active, activatedAt, recoveryCodesLeft, mandatory]
+      required: [active, activatedAt, recoveryCodesLeft, mandatory, resetByAdminAt]
       properties:
         active:
           type: boolean
@@ -2765,6 +3025,11 @@ components:
         mandatory:
           type: boolean
           description: True for an administrator, who cannot turn it off.
+        resetByAdminAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When an administrator turned it off. Null again once another one is set up.
     TwoFactorSetupResponse:
       type: object
       required: [secret, otpauthUri, setupToken]
@@ -3450,7 +3715,9 @@ components:
         type:
           type: string
           enum:
-            [REGISTRATION_APPROVED, REGISTRATION_REJECTED, ADMIN_NAMED, ADMIN_REMOVED, LOGIN_CODE_REFUSED, ADMIN_SPACE_CODE_REFUSED, RECIPE_UPDATED, RECIPE_DELETED,
+            [REGISTRATION_APPROVED, REGISTRATION_REJECTED, ADMIN_NAMED, ADMIN_REMOVED,
+               MEMBER_LOGGED_OUT, MEMBER_SUSPENDED, MEMBER_REINSTATED, MEMBER_TWO_FACTOR_RESET, MEMBER_DELETED,
+               LOGIN_CODE_REFUSED, ADMIN_SPACE_CODE_REFUSED, RECIPE_UPDATED, RECIPE_DELETED,
              CATEGORY_CREATED, CATEGORY_UPDATED, CATEGORY_DELETED, TAG_CREATED, TAG_UPDATED, TAG_DELETED,
              UNIT_CREATED, UNIT_UPDATED, UNIT_DELETED, INGREDIENT_UPDATED, INGREDIENT_DELETED]
         outcome:
@@ -3492,6 +3759,38 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AdminActionResponse'
+        number:
+          type: integer
+          format: int32
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        pageable:
+          $ref: '#/components/schemas/PageableObject'
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+    PageMemberSummaryResponse:
+      type: object
+      properties:
+        totalPages:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        size:
+          type: integer
+          format: int32
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberSummaryResponse'
         number:
           type: integer
           format: int32

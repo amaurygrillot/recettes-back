@@ -190,10 +190,6 @@ class AdminRolesIntegrationTest extends TwoFactorHttpSupport {
 
     // ------------------------------------------------------------------------------------------------------ helpers
 
-    private TestAccount account(String... roles) {
-        return TestAccount.create(usersRepository, rolesRepository, userRolesRepository, passwordEncoder, roles);
-    }
-
     private static String rights(TestAccount account) {
         return "/admin/members/" + account.id() + "/admin-role";
     }
