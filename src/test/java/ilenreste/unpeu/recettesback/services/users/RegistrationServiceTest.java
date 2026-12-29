@@ -4,6 +4,7 @@ import ilenreste.unpeu.recettesback.entities.users.UserEntity;
 import ilenreste.unpeu.recettesback.exceptions.ResourceNotFoundException;
 import ilenreste.unpeu.recettesback.mappers.users.UserMapper;
 import ilenreste.unpeu.recettesback.repositories.users.UsersRepository;
+import ilenreste.unpeu.recettesback.support.JournalFixtures;
 import ilenreste.unpeu.recettesback.support.MovableClock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,7 +42,8 @@ class RegistrationServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new RegistrationService(usersRepository, accountDeletionService, mapper, new MovableClock());
+        service = new RegistrationService(usersRepository, accountDeletionService,
+                JournalFixtures.passThrough(), mapper, new MovableClock());
     }
 
     @Test

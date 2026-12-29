@@ -3,6 +3,7 @@ package ilenreste.unpeu.recettesback.services.users;
 import ilenreste.unpeu.recettesback.entities.users.UserEntity;
 import ilenreste.unpeu.recettesback.exceptions.ResourceNotFoundException;
 import ilenreste.unpeu.recettesback.mappers.users.UserMapper;
+import ilenreste.unpeu.recettesback.models.users.AdminActionType;
 import ilenreste.unpeu.recettesback.models.users.responses.UserResponse;
 import ilenreste.unpeu.recettesback.repositories.users.UsersRepository;
 import lombok.extern.log4j.Log4j2;
@@ -24,14 +25,16 @@ public class RegistrationService {
 
     private final UsersRepository usersRepository;
     private final AccountDeletionService accountDeletionService;
+    private final AdminActionJournal journal;
     private final UserMapper mapper;
     private final Clock clock;
 
     public RegistrationService(UsersRepository usersRepository,
                                AccountDeletionService accountDeletionService,
-                               UserMapper mapper, Clock clock) {
+                               AdminActionJournal journal, UserMapper mapper, Clock clock) {
         this.usersRepository = usersRepository;
         this.accountDeletionService = accountDeletionService;
+        this.journal = journal;
         this.mapper = mapper;
         this.clock = clock;
     }
@@ -46,8 +49,8 @@ public class RegistrationService {
     /** @throws ResourceNotFoundException (404) no account with this id waits for approval */
     @Transactional
     public void approve(String userId) {
-        UserEntity user = requirePending(userId);
-        user.setApprovedAt(clock.instant());
+        journal.run(AdminAction.on(AdminActionType.REGISTRATION_APPROVED, userId),
+                () -> requirePending(userId).setApprovedAt(clock.instant()));
         log.info("Approved account {}", userId);
     }
 
@@ -59,7 +62,10 @@ public class RegistrationService {
      */
     @Transactional
     public void reject(String userId) {
-        accountDeletionService.delete(requirePending(userId));
+        journal.run(AdminAction.on(AdminActionType.REGISTRATION_REJECTED, userId),
+                () -> {
+                    accountDeletionService.delete(requirePending(userId));
+                });
         log.info("Rejected account {}", userId);
     }
 

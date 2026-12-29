@@ -1,0 +1,61 @@
+### The journal of administrators' actions
+### Covers: GET /admin/actions, and the actions that write to it
+###
+### Every /admin route needs a token carrying ADMIN (see docs/admin-role.md). Fill @adminToken with one,
+### from login.http with an administrator's credentials. @tagId is the "id" answered by step 3, and @adminId the
+### "actorId" of any line of step 5. See docs/admin-actions.md.
+
+@baseUrl = http://localhost:8080
+@adminToken = <a token carrying ADMIN>
+@memberToken = <a token carrying USER only>
+@tagId = <the id answered by step 3>
+@adminId = <the actorId of a line of step 5>
+
+### 1. Read the journal without a token -> 401
+GET {{baseUrl}}/admin/actions
+
+### 2. Read it as a member who is not an administrator -> 403
+GET {{baseUrl}}/admin/actions
+Authorization: Bearer {{memberToken}}
+
+### 3. Do something that leaves a line -> 201 Created
+POST {{baseUrl}}/tags
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "Essai du journal"
+}
+
+### 4. The same again -> 409 Conflict, which leaves a line too, a FAILURE
+POST {{baseUrl}}/tags
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "Essai du journal"
+}
+
+### 5. Read it as an administrator -> 200, TAG_CREATED FAILURE then TAG_CREATED SUCCESS first
+GET {{baseUrl}}/admin/actions
+Authorization: Bearer {{adminToken}}
+
+### 6. One administrator, one kind of action, one period, a small page -> 200
+GET {{baseUrl}}/admin/actions?actorId={{adminId}}&type=TAG_CREATED&from=2026-12-01&to=2026-12-31&page=0&size=5
+Authorization: Bearer {{adminToken}}
+
+### 7. An unknown kind of action -> 400
+GET {{baseUrl}}/admin/actions?type=NOPE
+Authorization: Bearer {{adminToken}}
+
+### 8. A period that ends before it starts -> 400
+GET {{baseUrl}}/admin/actions?from=2026-12-31&to=2026-12-01
+Authorization: Bearer {{adminToken}}
+
+### 9. Try to erase it -> 405, no route does
+DELETE {{baseUrl}}/admin/actions
+Authorization: Bearer {{adminToken}}
+
+### 10. Delete the tag -> 204, and the journal still names it
+DELETE {{baseUrl}}/tags/{{tagId}}
+Authorization: Bearer {{adminToken}}

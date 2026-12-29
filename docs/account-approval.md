@@ -34,6 +34,7 @@ gate that actually stops that. The alternatives:
   - `DELETE /admin/registrations/{id}`: deletes a waiting account, which frees its username and e-mail. `404` for an
     approved account: its holder deletes it themself ([account-deletion.md](account-deletion.md)). Both go by
     `AccountDeletionService.delete`.
+- Both leave a line in the journal, refusals included ([admin-actions.md](admin-actions.md)).
 - An account nobody approves is deleted **30 days** after it was created, by the same path
   ([data-retention.md](data-retention.md)).
 - Accounts that existed before the change were approved by the migration `V2__account_approval.sql`.

@@ -10,9 +10,12 @@ import ilenreste.unpeu.recettesback.mappers.reference.ReferenceMapper;
 import ilenreste.unpeu.recettesback.models.reference.requests.CategoryRequest;
 import ilenreste.unpeu.recettesback.models.reference.responses.CategoryResponse;
 import ilenreste.unpeu.recettesback.models.reference.responses.CategoryTreeResponse;
+import ilenreste.unpeu.recettesback.models.users.AdminActionType;
 import ilenreste.unpeu.recettesback.repositories.recipes.RecipesRepository;
 import ilenreste.unpeu.recettesback.repositories.reference.CategoriesRepository;
 import ilenreste.unpeu.recettesback.repositories.reference.CategoryRelationsRepository;
+import ilenreste.unpeu.recettesback.services.users.AdminAction;
+import ilenreste.unpeu.recettesback.services.users.AdminActionJournal;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,8 +64,8 @@ public class CategoryService extends AbstractReferenceService<CategoryEntity, Ca
     public CategoryService(CategoriesRepository categoriesRepository,
                            CategoryRelationsRepository relationsRepository,
                            RecipesRepository recipesRepository, ReferenceNameNormalizer normalizer,
-                           ReferenceMapper mapper) {
-        super(categoriesRepository, normalizer);
+                           ReferenceMapper mapper, AdminActionJournal journal) {
+        super(categoriesRepository, normalizer, journal);
         this.categoriesRepository = categoriesRepository;
         this.relationsRepository = relationsRepository;
         this.recipesRepository = recipesRepository;
@@ -77,6 +80,11 @@ public class CategoryService extends AbstractReferenceService<CategoryEntity, Ca
     @Override
     protected String resourceName() {
         return "category";
+    }
+
+    @Override
+    protected AdminActionType deletionType() {
+        return AdminActionType.CATEGORY_DELETED;
     }
 
     @Override
@@ -144,9 +152,11 @@ public class CategoryService extends AbstractReferenceService<CategoryEntity, Ca
      */
     @Transactional
     public CategoryResponse createCategory(CategoryRequest request) {
-        CategoryEntity created = create(request.name(), category -> { });
-        linkTo(created, resolveParent(request.parentCategoryId(), created));
-        return toResponse(created, taxonomy());
+        return journal.runCreation(AdminActionType.CATEGORY_CREATED, request.name(), () -> {
+            CategoryEntity created = create(request.name(), category -> { });
+            linkTo(created, resolveParent(request.parentCategoryId(), created));
+            return toResponse(created, taxonomy());
+        }, CategoryResponse::id);
     }
 
     /**
@@ -161,11 +171,13 @@ public class CategoryService extends AbstractReferenceService<CategoryEntity, Ca
      */
     @Transactional
     public CategoryResponse updateCategory(String id, CategoryRequest request) {
-        CategoryEntity updated = update(id, request.name(), category -> { });
-        CategoryEntity parent = resolveParent(request.parentCategoryId(), updated);
-        rejectCycle(updated, parent);
-        linkTo(updated, parent);
-        return toResponse(updated, taxonomy());
+        return journal.run(AdminAction.onNamed(AdminActionType.CATEGORY_UPDATED, id, request.name()), () -> {
+            CategoryEntity updated = update(id, request.name(), category -> { });
+            CategoryEntity parent = resolveParent(request.parentCategoryId(), updated);
+            rejectCycle(updated, parent);
+            linkTo(updated, parent);
+            return toResponse(updated, taxonomy());
+        });
     }
 
     /**

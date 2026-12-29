@@ -11,6 +11,7 @@ import ilenreste.unpeu.recettesback.models.reference.responses.IngredientRespons
 import ilenreste.unpeu.recettesback.repositories.media.MediaRepository;
 import ilenreste.unpeu.recettesback.repositories.recipes.RecipesRepository;
 import ilenreste.unpeu.recettesback.repositories.reference.IngredientsRepository;
+import ilenreste.unpeu.recettesback.support.JournalFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -57,7 +58,7 @@ class IngredientServiceTest {
         recipesRepository = mock(RecipesRepository.class);
         mediaRepository = mock(MediaRepository.class);
         ingredientService = new IngredientService(ingredientsRepository, recipesRepository,
-                mediaRepository, new ReferenceNameNormalizer(), new ReferenceMapper());
+                mediaRepository, new ReferenceNameNormalizer(), new ReferenceMapper(), JournalFixtures.passThrough());
     }
 
     @Test

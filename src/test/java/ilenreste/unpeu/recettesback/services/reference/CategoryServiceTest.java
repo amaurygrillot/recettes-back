@@ -14,6 +14,7 @@ import ilenreste.unpeu.recettesback.models.reference.responses.CategoryTreeRespo
 import ilenreste.unpeu.recettesback.repositories.recipes.RecipesRepository;
 import ilenreste.unpeu.recettesback.repositories.reference.CategoriesRepository;
 import ilenreste.unpeu.recettesback.repositories.reference.CategoryRelationsRepository;
+import ilenreste.unpeu.recettesback.support.JournalFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -59,7 +60,7 @@ class CategoryServiceTest {
         relationsRepository = mock(CategoryRelationsRepository.class);
         recipesRepository = mock(RecipesRepository.class);
         categoryService = new CategoryService(categoriesRepository, relationsRepository,
-                recipesRepository, new ReferenceNameNormalizer(), new ReferenceMapper());
+                recipesRepository, new ReferenceNameNormalizer(), new ReferenceMapper(), JournalFixtures.passThrough());
 
         when(categoriesRepository.findAll(any(Sort.class))).thenAnswer(invocation -> List.copyOf(stored));
         when(categoriesRepository.findById(anyString())).thenAnswer(invocation -> stored.stream()

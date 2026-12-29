@@ -292,6 +292,13 @@ The API is a stateless resource server that also issues its own JWTs (self-conta
    `openapi.yaml`. Adding a response header the front end must read (`Location`, `Retry-After`) to the API means adding
    it to the exposed list in `CorsConfig` as well. See `docs/cors.md`.
 
+### Journal of administrators' actions
+
+Whatever an administrator does to the shared vocabulary, to an account or to somebody else's recipe goes through
+`AdminActionJournal.run`, called from the **service**: it does the work and writes the line, refused actions included. A
+new administrator's action needs its `AdminActionType`. The journal holds ids and never a username or a title. See
+[docs/admin-actions.md](docs/admin-actions.md).
+
 ### MCP server
 
 `POST /mcp` serves MCP tools (Spring AI, Streamable HTTP, stateless) over the same JWT filter chain, **admin-only**; the tools in

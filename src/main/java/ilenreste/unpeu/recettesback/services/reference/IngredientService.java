@@ -7,9 +7,12 @@ import ilenreste.unpeu.recettesback.mappers.reference.ReferenceMapper;
 import ilenreste.unpeu.recettesback.models.reference.requests.IngredientRequest;
 import ilenreste.unpeu.recettesback.models.reference.requests.IngredientSearchRequest;
 import ilenreste.unpeu.recettesback.models.reference.responses.IngredientResponse;
+import ilenreste.unpeu.recettesback.models.users.AdminActionType;
 import ilenreste.unpeu.recettesback.repositories.media.MediaRepository;
 import ilenreste.unpeu.recettesback.repositories.recipes.RecipesRepository;
 import ilenreste.unpeu.recettesback.repositories.reference.IngredientsRepository;
+import ilenreste.unpeu.recettesback.services.users.AdminAction;
+import ilenreste.unpeu.recettesback.services.users.AdminActionJournal;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -41,8 +44,8 @@ public class IngredientService extends AbstractReferenceService<IngredientEntity
 
     public IngredientService(IngredientsRepository ingredientsRepository, RecipesRepository recipesRepository,
                              MediaRepository mediaRepository, ReferenceNameNormalizer normalizer,
-                             ReferenceMapper mapper) {
-        super(ingredientsRepository, normalizer);
+                             ReferenceMapper mapper, AdminActionJournal journal) {
+        super(ingredientsRepository, normalizer, journal);
         this.ingredientsRepository = ingredientsRepository;
         this.recipesRepository = recipesRepository;
         this.mediaRepository = mediaRepository;
@@ -57,6 +60,11 @@ public class IngredientService extends AbstractReferenceService<IngredientEntity
     @Override
     protected String resourceName() {
         return "ingredient";
+    }
+
+    @Override
+    protected AdminActionType deletionType() {
+        return AdminActionType.INGREDIENT_DELETED;
     }
 
     @Override
@@ -106,8 +114,9 @@ public class IngredientService extends AbstractReferenceService<IngredientEntity
     public IngredientResponse updateIngredient(String id, IngredientRequest request) {
         // A null id clears the icon: this is a full update, not a patch, so an absent icon means
         // "no icon" rather than "leave it alone".
-        return mapper.toResponse(update(id, request.name(),
-                ingredient -> ingredient.setIcon(resolveIcon(request.iconMediaId()))));
+        return journal.run(AdminAction.onNamed(AdminActionType.INGREDIENT_UPDATED, id, request.name()),
+                () -> mapper.toResponse(update(id, request.name(),
+                        ingredient -> ingredient.setIcon(resolveIcon(request.iconMediaId())))));
     }
 
     /**

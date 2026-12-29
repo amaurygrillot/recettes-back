@@ -3,7 +3,10 @@ package ilenreste.unpeu.recettesback.services.reference;
 import ilenreste.unpeu.recettesback.entities.reference.ReferenceEntity;
 import ilenreste.unpeu.recettesback.exceptions.ResourceConflictException;
 import ilenreste.unpeu.recettesback.exceptions.ResourceNotFoundException;
+import ilenreste.unpeu.recettesback.models.users.AdminActionType;
 import ilenreste.unpeu.recettesback.repositories.reference.ReferenceRepository;
+import ilenreste.unpeu.recettesback.services.users.AdminAction;
+import ilenreste.unpeu.recettesback.services.users.AdminActionJournal;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.data.domain.Sort;
 
@@ -72,16 +75,22 @@ public abstract class AbstractReferenceService<T extends ReferenceEntity, R> {
 
     protected final ReferenceRepository<T> repository;
     protected final ReferenceNameNormalizer normalizer;
+    protected final AdminActionJournal journal;
 
-    protected AbstractReferenceService(ReferenceRepository<T> repository, ReferenceNameNormalizer normalizer) {
+    protected AbstractReferenceService(ReferenceRepository<T> repository, ReferenceNameNormalizer normalizer,
+                                       AdminActionJournal journal) {
         this.repository = repository;
         this.normalizer = normalizer;
+        this.journal = journal;
     }
 
     protected abstract T newEntity();
 
     /** How this thing is named in an error message, e.g. {@code "category"}. */
     protected abstract String resourceName();
+
+    /** How {@link #delete} is named in the journal of administrators' actions. */
+    protected abstract AdminActionType deletionType();
 
     /** Whether any recipe still references the row with this id. */
     protected abstract boolean isUsed(String id);
@@ -243,6 +252,11 @@ public abstract class AbstractReferenceService<T extends ReferenceEntity, R> {
     @Transactional
     public void delete(String id) {
         T entity = findById(id);
+        journal.run(AdminAction.onNamed(deletionType(), id, entity.getName()), () -> deleteUnused(entity));
+    }
+
+    private void deleteUnused(T entity) {
+        String id = entity.getId();
         if (isUsed(id)) {
             log.info("Refusing to delete {} {}: still referenced by at least one recipe",
                     resourceName(), id);
