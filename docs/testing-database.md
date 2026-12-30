@@ -6,9 +6,9 @@ yet and what has to be studied first.
 
 ## Current situation
 
-There is no test profile and no `src/test/resources`. Every `@SpringBootTest` and `@DataJpaTest` therefore reads
-`spring.datasource.url` from [application.properties](../src/main/resources/application.properties):
-`localhost:5432/postgres`, the development database.
+There is no test profile, and the tests' own configuration (`src/test/resources/config`) does not name a
+database. Every `@SpringBootTest` and `@DataJpaTest` therefore reads `spring.datasource.url` from
+[application.properties](../src/main/resources/application.properties): `localhost:5432/postgres`, the development database.
 
 Consequences:
 
@@ -22,13 +22,14 @@ Consequences:
   about 100 lists in a run, and **201 recipes** for the test of the limit of 200 per list. A run killed in the middle
   of that test leaves those recipes in the library the developer uses.
 - **Connections are a budget.** Every distinct Spring context of a run (a different `@MockitoSpyBean`, a different
-  `properties = ...`, a different `@Import`) stays alive until the JVM exits and keeps its own HikariCP pool open, ten
-  connections by default. The development PostgreSQL allows 100 (`max_connections`, 3 reserved), and the application
-  started from the IDE and the IDE's own database console hold some too. A full `./mvnw clean package` therefore sits near
-  the limit, and adding one context too many fails it with `FATAL: sorry, too many clients already`, as a context that
-  "failed to load" in whichever test happens to run next. The recipe lists suites share one context (their spies are
-  declared in `RecipeListsHttpSupport`) and cap the pools of the contexts they do create; a new suite that needs its own
-  context should do the same.
+  `properties = ...`, a different `@Import`) stays alive until the JVM exits and keeps its own HikariCP pool. PostgreSQL
+  allows 100 connections (`max_connections`, 3 reserved), in CI as on a development machine, where the application
+  started from the IDE and the IDE's own database console hold some too. By default a pool holds its ten connections from
+  the start: on 2026-12-30 one more context failed the CI with `FATAL: sorry, too many clients already`, as a context that
+  "failed to load" in whichever test happened to run next. The tests' own configuration
+  (`src/test/resources/config/application.properties`) therefore sets `minimum-idle=1`: a pool opens the others only when
+  a test needs them. Sharing a context stays better than adding one (it is also faster), as the recipe lists suites do
+  with `RecipeListsHttpSupport`.
 - An administrator's actions leave lines in the journal, which the application cannot delete
   ([admin-actions.md](admin-actions.md)): `JournalLinesCleaner` deletes those of the test accounts when a context closes.
 - That cleanup is a safety net, not isolation. A run killed between the insert and the `@AfterEach` leaves a stray
@@ -54,7 +55,7 @@ changing a file, by pointing the run at a container like the CI's (same image, s
 
 ```bash
 docker run --rm -d --name recettes-test-pg -p 127.0.0.1:55432:5432 -e POSTGRES_USER=recettes \
-  -e POSTGRES_PASSWORD=recettes-ci -e POSTGRES_DB=postgres postgres:19 -c max_connections=200
+  -e POSTGRES_PASSWORD=recettes-ci -e POSTGRES_DB=postgres postgres:19
 SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:55432/postgres DB_USERNAME=recettes DB_PASSWORD=recettes-ci ./mvnw test
 docker stop recettes-test-pg
 ```

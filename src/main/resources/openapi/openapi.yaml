@@ -74,6 +74,8 @@ tags:
     description: Recipes. Reads are public; writing needs a login; editing or deleting needs to be the author or an admin.
   - name: Admin recipes
     description: The recipes for the administrators, hidden ones included. Requires the `ADMIN` role.
+  - name: Statistics
+    description: The dashboard and the visits, for the administrators. See docs/visits.md.
   - name: Recipe lists
     description: >-
       A member's private lists of recipes, each with a name and an emoji. Every route needs a login, and a list is only
@@ -1366,6 +1368,145 @@ paths:
       responses:
         '204':
           description: Done.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ------------------------------------------------------------------------------------------------- statistics
+  /admin/dashboard:
+    get:
+      tags: [Statistics]
+      operationId: getDashboard
+      summary: The site in figures
+      description: >-
+        The members, the recipes and the lists over a period, compared with as many days just before it. The visits are
+        `GET /admin/visits`, so that one failing leaves the other. Requires the `ADMIN` role.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - $ref: '#/components/parameters/PeriodFrom'
+        - $ref: '#/components/parameters/PeriodTo'
+      responses:
+        '200':
+          description: The figures.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/visits:
+    get:
+      tags: [Statistics]
+      operationId: getVisits
+      summary: The visits of the site
+      description: >-
+        One person counts once a day, however much they read; administrators and known robots do not count. Not the sum of
+        the recipes' visits. Requires the `ADMIN` role.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - $ref: '#/components/parameters/PeriodFrom'
+        - $ref: '#/components/parameters/PeriodTo'
+      responses:
+        '200':
+          description: The figures.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/visits/recipes:
+    get:
+      # Hand-written signature (StatisticsController.searchRecipeVisits), for the same reason as GET /recipes.
+      x-internal: true
+      tags: [Statistics]
+      operationId: searchRecipeVisits
+      summary: The visits of every recipe
+      description: >-
+        A page of recipes with their figures, the most visited first unless `sortBy` says otherwise. Those nobody opened
+        and the hidden ones are there too. Requires the `ADMIN` role.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - $ref: '#/components/parameters/PeriodFrom'
+        - $ref: '#/components/parameters/PeriodTo'
+        - name: titleOrAuthor
+          in: query
+          description: Part of the title or of the author's username, whatever the case.
+          schema:
+            type: string
+            maxLength: 200
+        - name: sortBy
+          in: query
+          description: >-
+            The column to order by, from a closed set. Defaults to `VISITS`. `CHANGE` is the visits gained since the
+            period before. Any other value is a 400.
+          schema:
+            type: string
+            enum: [VISITS, PREVIOUS_VISITS, CHANGE, TOTAL_VISITS, TITLE, AUTHOR]
+        - name: direction
+          in: query
+          description: Defaults to `DESC`.
+          schema:
+            type: string
+            enum: [ASC, DESC]
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: A page of recipes with their figures.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageRecipeVisitsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/visits/recipes/{id}:
+    get:
+      tags: [Statistics]
+      operationId: getRecipeVisits
+      summary: The visits of one recipe
+      description: >-
+        One person counts once a day for a recipe. Requires the `ADMIN` role.
+      security:
+        - bearerAuth: []
+      x-required-role: ADMIN
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/PeriodFrom'
+        - $ref: '#/components/parameters/PeriodTo'
+      responses:
+        '200':
+          description: The figures.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeVisitsDetailResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2828,6 +2969,21 @@ components:
         format: int32
 
   parameters:
+    PeriodFrom:
+      name: from
+      in: query
+      description: >-
+        The first day (`2026-12-01`), in Paris time. Absent: 30 days in all. After `to`, or more than 731 days, is a 400.
+      schema:
+        type: string
+        format: date
+    PeriodTo:
+      name: to
+      in: query
+      description: The last day, included. Absent, today. A day to come is a 400.
+      schema:
+        type: string
+        format: date
     ResourceId:
       name: id
       in: path
@@ -3809,7 +3965,7 @@ components:
             there to take the recipe out of the list.
     AdminRecipeResponse:
       type: object
-      required: [recipe, listCount]
+      required: [recipe, listCount, recentVisits]
       properties:
         recipe:
           $ref: '#/components/schemas/RecipeResponse'
@@ -3817,6 +3973,175 @@ components:
           type: integer
           format: int64
           description: In how many lists it is, all members together. The lists themselves are private.
+        recentVisits:
+          type: integer
+          format: int64
+          description: Its visits over the last 30 days.
+
+    # ---------------------------------------------------------------------------------------------- statistics
+    ComparedPeriod:
+      type: object
+      required: [from, to, previousFrom, previousTo]
+      properties:
+        from:
+          type: string
+          format: date
+          description: >-
+            The first day, included, in Paris time.
+        to:
+          type: string
+          format: date
+          description: >-
+            The last day, included.
+        previousFrom:
+          type: string
+          format: date
+          description: >-
+            The first day of the period it is compared with, which is as long.
+        previousTo:
+          type: string
+          format: date
+          description: >-
+            The day before `from`.
+    DailyComparison:
+      type: object
+      required: [count, previousCount, daily, previousDaily]
+      properties:
+        count:
+          type: integer
+          format: int64
+          description: >-
+            The total of the period.
+        previousCount:
+          type: integer
+          format: int64
+          description: >-
+            The total of the period before.
+        daily:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: >-
+            One number for each day of the period, in order; 0 for a day with nothing.
+        previousDaily:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: >-
+            The same for the period before.
+    VisitCounting:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+          description: >-
+            Whether visits are being counted.
+        since:
+          type: string
+          format: date
+          description: >-
+            The first day with a visit, null if there never was one. Before it, a 0 means that nobody counted.
+    Growth:
+      type: object
+      required: [total, added]
+      properties:
+        total:
+          type: integer
+          format: int64
+          description: >-
+            How many of what exists today were there at the end of the period.
+        added:
+          type: integer
+          format: int64
+          description: >-
+            How many of them came during it.
+    DashboardResponse:
+      type: object
+      required: [period, pendingRegistrations, members, recipes, lists, createdRecipes]
+      properties:
+        period:
+          $ref: '#/components/schemas/ComparedPeriod'
+        pendingRegistrations:
+          type: integer
+          format: int64
+          description: >-
+            How many accounts wait for an approval, now.
+        members:
+          $ref: '#/components/schemas/Growth'
+        recipes:
+          $ref: '#/components/schemas/Growth'
+        lists:
+          $ref: '#/components/schemas/Growth'
+        createdRecipes:
+          $ref: '#/components/schemas/DailyComparison'
+    VisitsResponse:
+      type: object
+      required: [period, counting, visits]
+      properties:
+        period:
+          $ref: '#/components/schemas/ComparedPeriod'
+        counting:
+          $ref: '#/components/schemas/VisitCounting'
+        visits:
+          $ref: '#/components/schemas/DailyComparison'
+    RecipeVisitsResponse:
+      type: object
+      required: [id, title, author, createdAt, visits, previousVisits, totalVisits]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        author:
+          $ref: '#/components/schemas/RecipeAuthorResponse'
+        createdAt:
+          type: string
+          format: date-time
+        hiddenAt:
+          type: string
+          format: date-time
+          description: >-
+            When an administrator hid it, or null.
+        visits:
+          type: integer
+          format: int64
+          description: >-
+            Over the period.
+        previousVisits:
+          type: integer
+          format: int64
+          description: >-
+            Over the period before.
+        totalVisits:
+          type: integer
+          format: int64
+          description: >-
+            Since it was published, as far as the totals are kept (24 months).
+    RecipeVisitsDetailResponse:
+      type: object
+      required: [period, counting, recipe, rank, recipeCount, visits]
+      properties:
+        period:
+          $ref: '#/components/schemas/ComparedPeriod'
+        counting:
+          $ref: '#/components/schemas/VisitCounting'
+        recipe:
+          $ref: '#/components/schemas/RecipeVisitsResponse'
+        rank:
+          type: integer
+          format: int64
+          description: >-
+            Its place among all the recipes over the period, 1 for the most visited. Equal ones share it.
+        recipeCount:
+          type: integer
+          format: int64
+          description: >-
+            How many recipes there are.
+        visits:
+          $ref: '#/components/schemas/DailyComparison'
 
     # --------------------------------------------------------------------------------------------- recipe lists
     RecipeListRequest:
@@ -4075,6 +4400,38 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RecipeSummaryResponse'
+        number:
+          type: integer
+          format: int32
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        pageable:
+          $ref: '#/components/schemas/PageableObject'
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+    PageRecipeVisitsResponse:
+      type: object
+      properties:
+        totalPages:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        size:
+          type: integer
+          format: int32
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecipeVisitsResponse'
         number:
           type: integer
           format: int32

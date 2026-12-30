@@ -97,4 +97,9 @@ public interface UsersRepository extends JpaRepository<UserEntity, String> {
     /** The usernames of these accounts, for the journal of administrators' actions. A deleted one is simply absent. */
     @Query("SELECT u.id AS id, u.username AS name FROM UserEntity u WHERE u.id IN :ids")
     List<NamedId> findUsernames(@Param("ids") Collection<String> ids);
+
+    long countByApprovedAtIsNull();
+
+    /** The members, among those there are today, who registered before {@code instant}. */
+    long countByApprovedAtIsNotNullAndCreatedAtBefore(Instant instant);
 }

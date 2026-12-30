@@ -20,12 +20,15 @@ to visitors. **When a number here changes, the page changes with it.**
 | An administration session (which account, when it was last used) | **15 minutes** after its last use | deleted by the next purge, so an hour later at most | `RetentionPurge` → `AdminSpace.purgeClosed` |
 | A picture uploaded and attached to nothing | 24 hours | deleted by the orphan purge | `MediaOrphanPurge`, [media-storage.md](media-storage.md) |
 | The rate-limit counters (they hold client IP addresses) | an hour at most, in memory; a day for wrong second-factor codes, which are counted by account and hold no address | forgotten, and gone on every restart | [rate-limiting.md](rate-limiting.md) |
+| The **number of visits** by day, of the site and of each recipe | **24 months** | deleted by the purge; a recipe's, with the recipe | `VisitPurge`, [visits.md](visits.md) |
+| Who already came today (a salted hash of the address) | until midnight, in memory | forgotten, and gone on every restart | `DailyVisitors`, [visits.md](visits.md) |
 | The back end's logs | about 30 MB per container, oldest lines first | rotated away | recettes-infra, see [below](#logs) |
 | Database backups | 14 days | deleted by the backup script | recettes-infra, see [below](#backups) |
 
 The settings are `app.retention.pending-account` (`30d`), `app.retention.admin-actions` (`365d`) and
 `app.retention.purge-interval` (`1h`) in
-`application.properties`, bound to `RetentionProperties`.
+`application.properties`, bound to `RetentionProperties`, and `app.visits.retention` (`24m`, months), bound to
+`VisitProperties`.
 
 ## Accounts waiting for approval: 30 days
 

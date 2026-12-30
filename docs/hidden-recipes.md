@@ -51,7 +51,8 @@ for a recipe with a `hiddenAt`, the front end has to fetch the pictures with the
 ## What an administrator can do
 
 `GET /admin/recipes` lists every recipe, by a part of the title or of the author's name in one field, by category
-(subcategories included), hidden or not. `GET /admin/recipes/{id}` adds in how many lists it is: never which ones.
+(subcategories included), hidden or not. `GET /admin/recipes/{id}` adds in how many lists it is, never which
+ones, and its visits over the last 30 days ([visits.md](visits.md)).
 
 | Action | Route | Code |
 |---|---|---|

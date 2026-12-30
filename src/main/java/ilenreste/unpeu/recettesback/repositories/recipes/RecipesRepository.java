@@ -274,4 +274,10 @@ public interface RecipesRepository extends JpaRepository<RecipeEntity, String> {
     /** The titles of these recipes, for the journal of administrators' actions. A deleted one is simply absent. */
     @Query("SELECT r.id AS id, r.title AS name FROM RecipeEntity r WHERE r.id IN :ids")
     List<NamedId> findTitles(@Param("ids") Collection<String> ids);
+
+    long countByCreatedAtBefore(Instant instant);
+
+    /** When each recipe created from {@code from} to {@code to}, excluded, was. */
+    @Query("SELECT r.createdAt FROM RecipeEntity r WHERE r.createdAt >= :from AND r.createdAt < :to")
+    List<Instant> findCreationDates(@Param("from") Instant from, @Param("to") Instant to);
 }

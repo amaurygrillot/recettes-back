@@ -34,16 +34,19 @@ public class AdminRecipeService {
     private final RecipeListEntriesRepository entriesRepository;
     private final RecipeService recipeService;
     private final CategoryService categoryService;
+    private final VisitStatisticsService visitStatisticsService;
     private final AdminActionJournal journal;
     private final Clock clock;
 
     public AdminRecipeService(RecipesRepository recipesRepository, RecipeListEntriesRepository entriesRepository,
                               RecipeService recipeService, CategoryService categoryService,
-                              AdminActionJournal journal, Clock clock) {
+                              VisitStatisticsService visitStatisticsService, AdminActionJournal journal,
+                              Clock clock) {
         this.recipesRepository = recipesRepository;
         this.entriesRepository = entriesRepository;
         this.recipeService = recipeService;
         this.categoryService = categoryService;
+        this.visitStatisticsService = visitStatisticsService;
         this.journal = journal;
         this.clock = clock;
     }
@@ -62,7 +65,8 @@ public class AdminRecipeService {
     /** @throws ResourceNotFoundException (404) no such recipe */
     @Transactional(readOnly = true)
     public AdminRecipeResponse get(String recipeId) {
-        return new AdminRecipeResponse(recipeService.findById(recipeId), entriesRepository.countByRecipeId(recipeId));
+        return new AdminRecipeResponse(recipeService.findById(recipeId), entriesRepository.countByRecipeId(recipeId),
+                visitStatisticsService.recentVisitsOf(recipeId));
     }
 
     /**
