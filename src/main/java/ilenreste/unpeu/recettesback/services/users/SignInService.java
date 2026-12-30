@@ -15,7 +15,6 @@ import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
-import java.time.LocalDate;
 import java.util.UUID;
 
 /**
@@ -152,7 +151,7 @@ public class SignInService {
         if (codeGiven && isAdmin(member)) {
             adminSpace.open(tokenId, member.getId());
         }
-        usersRepository.recordLogin(member.getId(), LocalDate.ofInstant(clock.instant(), TimeConfig.SITE_ZONE));
+        usersRepository.recordLogin(member.getId(), TimeConfig.today(clock));
         // By id, never by username (docs/security-logging.md).
         log.info("Login succeeded for user {} from {}", member.getId(), clientAddress.currentAddress());
         return tokenIssuer.issue(member, tokenId);

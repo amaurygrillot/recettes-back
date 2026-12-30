@@ -1,0 +1,62 @@
+### The dashboard and the visits, for an administrator
+### Covers: GET /admin/dashboard, GET /admin/visits, GET /admin/visits/recipes, GET /admin/visits/recipes/{id}
+###
+### Visits are only counted when the application runs with VISITS_ENABLED=true, and these requests must not look like a
+### robot's: hence the User-Agent of #3 and #4. See docs/visits.md.
+
+@baseUrl = http://localhost:8080
+@adminToken = <a token carrying ADMIN>
+@memberToken = <the token of a member>
+@recipeId = <a recipe>
+@browser = Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0
+
+### 1. The dashboard without a token -> 401
+GET {{baseUrl}}/admin/dashboard
+
+### 2. As a member -> 403
+GET {{baseUrl}}/admin/dashboard
+Authorization: Bearer {{memberToken}}
+
+### 3. A visitor opens a recipe -> 200. Counts one visit of the site and one of the recipe
+GET {{baseUrl}}/recipes/{{recipeId}}
+User-Agent: {{browser}}
+
+### 4. The same one again -> 200. Counts nothing more today
+GET {{baseUrl}}/recipes/{{recipeId}}
+User-Agent: {{browser}}
+
+### 5. The dashboard, last 30 days -> 200
+GET {{baseUrl}}/admin/dashboard
+Authorization: Bearer {{adminToken}}
+
+### 6. The visits of the site between two dates, compared with 2 to 30 November -> 200
+GET {{baseUrl}}/admin/visits?from=2026-12-01&to=2026-12-29
+Authorization: Bearer {{adminToken}}
+
+### 7. Dates the wrong way round -> 400
+GET {{baseUrl}}/admin/visits?from=2026-12-29&to=2026-12-01
+Authorization: Bearer {{adminToken}}
+
+### 8. Not a date -> 400
+GET {{baseUrl}}/admin/visits?from=yesterday
+Authorization: Bearer {{adminToken}}
+
+### 9. The five most viewed recipes -> 200
+GET {{baseUrl}}/admin/visits/recipes?size=5
+Authorization: Bearer {{adminToken}}
+
+### 10. The ones that go down the most, of an author -> 200
+GET {{baseUrl}}/admin/visits/recipes?titleOrAuthor=odile&sortBy=CHANGE&direction=ASC
+Authorization: Bearer {{adminToken}}
+
+### 11. A sort that does not exist -> 400
+GET {{baseUrl}}/admin/visits/recipes?sortBy=PASSWORD
+Authorization: Bearer {{adminToken}}
+
+### 12. One recipe, with its rank -> 200
+GET {{baseUrl}}/admin/visits/recipes/{{recipeId}}
+Authorization: Bearer {{adminToken}}
+
+### 13. A recipe that does not exist -> 404
+GET {{baseUrl}}/admin/visits/recipes/no-such-recipe
+Authorization: Bearer {{adminToken}}

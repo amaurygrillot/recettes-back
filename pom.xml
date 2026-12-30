@@ -257,6 +257,14 @@
                                 <schemaMapping>RecipeYieldRequest=ilenreste.unpeu.recettesback.models.recipes.requests.RecipeYieldRequest</schemaMapping>
                                 <schemaMapping>RecipeResponse=ilenreste.unpeu.recettesback.models.recipes.responses.RecipeResponse</schemaMapping>
                                 <schemaMapping>AdminRecipeResponse=ilenreste.unpeu.recettesback.models.recipes.responses.AdminRecipeResponse</schemaMapping>
+                                <schemaMapping>DashboardResponse=ilenreste.unpeu.recettesback.models.recipes.responses.DashboardResponse</schemaMapping>
+                                <schemaMapping>VisitsResponse=ilenreste.unpeu.recettesback.models.recipes.responses.VisitsResponse</schemaMapping>
+                                <schemaMapping>RecipeVisitsResponse=ilenreste.unpeu.recettesback.models.recipes.responses.RecipeVisitsResponse</schemaMapping>
+                                <schemaMapping>RecipeVisitsDetailResponse=ilenreste.unpeu.recettesback.models.recipes.responses.RecipeVisitsDetailResponse</schemaMapping>
+                                <schemaMapping>ComparedPeriod=ilenreste.unpeu.recettesback.models.recipes.responses.ComparedPeriod</schemaMapping>
+                                <schemaMapping>DailyComparison=ilenreste.unpeu.recettesback.models.recipes.responses.DailyComparison</schemaMapping>
+                                <schemaMapping>VisitCounting=ilenreste.unpeu.recettesback.models.recipes.responses.VisitCounting</schemaMapping>
+                                <schemaMapping>Growth=ilenreste.unpeu.recettesback.models.recipes.responses.Growth</schemaMapping>
                                 <schemaMapping>VocabularyUsageResponse=ilenreste.unpeu.recettesback.models.reference.responses.VocabularyUsageResponse</schemaMapping>
                                 <schemaMapping>RecipeYieldResponse=ilenreste.unpeu.recettesback.models.recipes.responses.RecipeYieldResponse</schemaMapping>
                                 <schemaMapping>RecipeListRequest=ilenreste.unpeu.recettesback.models.recipes.requests.RecipeListRequest</schemaMapping>

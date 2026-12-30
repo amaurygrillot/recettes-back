@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Configuration;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.ZoneId;
 
 /**
@@ -44,6 +45,11 @@ public class TimeConfig {
     @Bean
     Clock clock() {
         return truncatedToMicroseconds(Clock.systemUTC());
+    }
+
+    /** The day it is on the site. */
+    public static LocalDate today(Clock clock) {
+        return LocalDate.ofInstant(clock.instant(), SITE_ZONE);
     }
 
     /** Rounds down, never up: an instant is never later than the moment it was read. */

@@ -7,6 +7,7 @@ import ilenreste.unpeu.recettesback.models.recipes.requests.UpdateRecipeRequest;
 import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeResponse;
 import ilenreste.unpeu.recettesback.models.recipes.responses.RecipeSummaryResponse;
 import ilenreste.unpeu.recettesback.services.recipes.RecipeService;
+import ilenreste.unpeu.recettesback.services.recipes.VisitCounter;
 import ilenreste.unpeu.recettesback.services.users.AdminProof;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -51,9 +52,11 @@ import java.net.URI;
 public class RecipeController implements RecipesApi {
 
     private final RecipeService recipeService;
+    private final VisitCounter visitCounter;
 
-    public RecipeController(RecipeService recipeService) {
+    public RecipeController(RecipeService recipeService, VisitCounter visitCounter) {
         this.recipeService = recipeService;
+        this.visitCounter = visitCounter;
     }
 
     /**
@@ -105,12 +108,16 @@ public class RecipeController implements RecipesApi {
     public ResponseEntity<Page<RecipeSummaryResponse>> searchRecipes(
             @Valid @ParameterObject RecipeSearchRequest request,
             @ParameterObject @PageableDefault(size = 20) Pageable pageable) {
-        return ResponseEntity.ok(recipeService.search(request, pageable));
+        Page<RecipeSummaryResponse> page = recipeService.search(request, pageable);
+        visitCounter.countSite();
+        return ResponseEntity.ok(page);
     }
 
     @Override
     public ResponseEntity<RecipeResponse> getRecipe(String id) {
-        return ResponseEntity.ok(recipeService.findById(id));
+        RecipeResponse recipe = recipeService.findById(id);
+        visitCounter.countRecipe(id);
+        return ResponseEntity.ok(recipe);
     }
 
     @Override

@@ -3,6 +3,7 @@ package ilenreste.unpeu.recettesback.repositories.recipes;
 import ilenreste.unpeu.recettesback.entities.recipes.RecipeListEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,4 +24,7 @@ public interface RecipeListsRepository extends JpaRepository<RecipeListEntity, S
      * {@code (owner_id, normalized_name)} is what actually guarantees it: this loses a race.
      */
     Optional<RecipeListEntity> findByOwnerIdAndNormalizedName(String ownerId, String normalizedName);
+
+    /** The lists of all the members together: only ever a number, they are private. */
+    long countByCreatedAtBefore(Instant instant);
 }
